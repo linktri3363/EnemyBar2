@@ -52,9 +52,11 @@ Pdif = {
 -- GearSwap link (EB2-GearSwap.lua). EB2 decides; GearSwap only obeys "yes"/"no".
 -- Message (version 1):  gs c eb2 pdif 1 <yes|no|unknown> <target id> <verdict>
 -- Decision rule lives HERE so it can change without touching anyone's GearSwap files:
---   PDL helps when hits are fully or partly capped.
+--   PDL only when hits are FULLY capped (90%+). When only partly capped, the extra PDL lifts just the
+--   capped share of hits while the WSD/Attack pieces it replaces cost every hit, so it's usually a loss.
+--   Fully capped usually means comfortably past the cap, where PDL turns straight into damage.
 -- ---------------------------------------------------------------------------
-local PDL_VERDICTS = {full = true, partial = true}
+local PDL_VERDICTS = {full = true}
 
 function Pdif:sendToGearSwap(verdict, target_id)
     -- Auto-swap off: say nothing to GearSwap (one final "off" if we had been talking to it).
@@ -281,7 +283,7 @@ function Pdif:handleCommand(args)
         else self.cfg.gs_autoswap = not self.cfg.gs_autoswap end
         settings:save()
         if self.cfg.gs_autoswap then self.sent = nil end   -- resend with the new setting
-        say('GearSwap auto-swap '..(self.cfg.gs_autoswap and 'ON: capped weapon skills get your sets.PDL pieces.' or 'OFF.'))
+        say('GearSwap auto-swap '..(self.cfg.gs_autoswap and 'ON: when fully capped, weapon skills get your sets.PDL pieces.' or 'OFF.'))
         if self.cfg.gs_autoswap then say('Needs EB2-GearSwap.lua in your GearSwap lua. See //eb gs install') end
     elseif cmd == 'resend' then
         self.sent = nil   -- GearSwap reloaded; send the current state again on the next update

@@ -282,7 +282,8 @@ Drag it in `//eb setup` like the other bars. Settings (`pdif_bar` in `data/setti
 `font`, `font_size` (0 = match the target bar), `show`, `min_samples`, `gs_autoswap`.
 
 ### GearSwap auto-swap (optional)
-EB2 can tell your GearSwap lua to put on your **PDL** gear for weapon skills when your hits are capped.
+EB2 can tell your GearSwap lua to put on your **PDL** gear for weapon skills when your hits are **fully** capped
+(90%+ of hits at the cap; when only partly capped, the WSD/Attack you'd give up usually costs more than PDL adds).
 It works with Mote's framework, Selindrile's framework, or a lua with no framework:
 
 1. `//eb gs install` copies `EB2-GearSwap.lua` into `GearSwap\libs\`.

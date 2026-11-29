@@ -13,7 +13,7 @@ EB2 watches your hits on a monster. It can tell when your hits are **capped**.
 "Capped" means your hits are as strong as they can get. More Attack will not help.
 But gear with **PDL** (Physical Damage Limit) can still make them stronger.
 
-When your hits are capped, GearSwap will put on your **PDL gear** for your weapon skill.
+When your hits are **fully** capped, GearSwap will put on your **PDL gear** for your weapon skill.
 When they are not capped, GearSwap uses your normal weapon skill gear. Nothing changes.
 
 ---
@@ -155,8 +155,8 @@ EB2 remembers this, even after you log out.
 
 1. Fight a monster with your melee weapon.
 2. Watch the **pDIF** line from EB2. It counts your hits. After about 30 hits it will say one of these:
-   - **FULLY CAPPED** or **Partly capped**: your weapon skills will use your PDL gear.
-   - **At the cap edge** or **Not capped**: your weapon skills will use your normal gear.
+   - **FULLY CAPPED**: your weapon skills will use your PDL gear.
+   - **Partly capped**, **At the cap edge** or **Not capped**: your weapon skills will use your normal gear.
 3. Type `//gs c eb2 status` again. It will tell you if it is swapping right now.
 
 > **Tip:** If you want to see the gear change, type `//gs showswaps` and use a weapon skill.
