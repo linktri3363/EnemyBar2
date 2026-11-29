@@ -15,7 +15,12 @@
         your PDL pieces on top of its normal set. Define them in your lua:
             sets.PDL = { ...pieces for every weapon skill... }
             sets.PDL['Savage Blade'] = { ...pieces for just this weapon skill... }   (optional)
+            sets.PDL['Aeolian Edge'] = false     (never swap for this weapon skill, e.g. magical ones)
         Turn auto-swap on in EB2 with  //eb pdif autoswap on
+
+    For lua writers:
+      function eb2_pdl_filter(spell, set) ... end   adjust the PDL pieces (return set) or skip (return nil)
+      EB2GS.pdif_decided(spell)                     true when EB2 has a verdict for this target
 
     Commands:  //gs c eb2 status      what's connected and what it will do
                //gs c eb2 pdif off    stop pDIF swaps until you reload GearSwap (on = start again)
@@ -192,10 +197,24 @@ end
 local function pdl_set_for(spell)
     local base = rawget(_G, 'sets') and sets.PDL
     if type(base) ~= 'table' then return nil end
+    local own = base[spell.english]
+    if own == nil and spell.name then own = base[spell.name] end
+    if own == false then return nil end                  -- sets.PDL['<WS>'] = false: never for this WS
     local general = slots_only(base)
-    local specific = slots_only(base[spell.english] or base[spell.name or ''])
-    if general and specific then return set_combine(general, specific) end
-    return specific or general
+    local specific = slots_only(own)
+    local set
+    if general and specific then set = set_combine(general, specific) else set = specific or general end
+    -- Optional hook for lua writers: function eb2_pdl_filter(spell, set) return set (changed) or nil (skip)
+    local filter = rawget(_G, 'eb2_pdl_filter')
+    if set and type(filter) == 'function' then set = filter(spell, set) end
+    return set
+end
+
+-- For lua writers: true when EB2 has a verdict (capped or not) for this spell's target, so your
+-- own fallback logic (e.g. "PDL in Sortie") can step aside and let EB2 decide.
+function A.pdif_decided(spell)
+    return P.enabled and P.from_eb2 and P.target ~= 0 and spell and spell.target ~= nil
+        and spell.target.id == P.target and P.verdict ~= 'unknown' and P.verdict ~= 'off'
 end
 
 A.on_command('pdif', function(args)
@@ -223,7 +242,8 @@ A.on_command('status', function()
         or not P.from_eb2 and 'waiting for EB2 (is EB2 loaded, and autoswap on? //eb pdif autoswap on)'
         or (P.use and ('swapping PDL in on target ' .. P.target .. ' (' .. P.verdict .. ')')
             or ('not swapping (' .. P.verdict .. ')'))))
-    say('sets.PDL: ' .. (has_pdl and 'found' or 'missing - add sets.PDL to this lua'))
+    say('sets.PDL: ' .. (has_pdl and 'found' or 'missing - add sets.PDL to this lua')
+        .. (rawget(_G, 'eb2_pdl_filter') and ' (eb2_pdl_filter active)' or ''))
 end)
 
 A.on_ready(function()

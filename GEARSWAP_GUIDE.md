@@ -99,7 +99,14 @@ Now tell GearSwap which pieces are your PDL gear.
 
    For Savage Blade, GearSwap will use **both** sets. The Savage Blade pieces win if two pieces use the same slot.
 
-5. Save the file.
+5. **Optional:** Some weapon skills are **magic** (like Aeolian Edge). PDL does not help them.
+   To tell GearSwap to **never** swap for one, set it to `false`:
+
+   ```lua
+   sets.PDL['Aeolian Edge'] = false
+   ```
+
+6. Save the file.
 
 > **Good to know:** `sets.PDL` only **adds** pieces on top of your normal weapon skill set.
 > Any slot you leave out stays the same as your normal set.
@@ -197,3 +204,21 @@ gs c eb2 pdif 1 <yes|no|unknown> <target id> <verdict>
 
 EB2 decides when PDL should be used. The GearSwap file just follows the message. So changes to EB2's math
 never need a change to your lua.
+
+Two optional hooks for your own logic:
+
+```lua
+-- Change or cancel the PDL pieces in special cases. Return the set, or nil to skip.
+function eb2_pdl_filter(spell, set)
+    if buffactive['Saber Dance'] and set.legs then
+        local s = set_combine(set, {}); s.legs = nil; return s
+    end
+    return set
+end
+
+-- True when EB2 has a verdict for this target. Use it to let your own "PDL in Sortie" style
+-- logic step aside when EB2 knows better.
+if not (EB2GS and EB2GS.pdif_decided and EB2GS.pdif_decided(spell)) then
+    -- your fallback swaps here
+end
+```
