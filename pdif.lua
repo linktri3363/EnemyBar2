@@ -23,7 +23,8 @@ local texts = require('texts')
 local res = require('resources')
 local PM = require('pdif_math')
 
-local DEFAULT_CFG = {pos = {x = 1500, y = 135}, font = 'Grammara', font_size = 0, show = true, min_samples = 30}
+local DEFAULT_CFG = {pos = {x = 1500, y = 135}, font = 'Grammara', font_size = 0, show = true, min_samples = 30,
+                     gs_autoswap = false}
 
 local STROKE = {width = 2, alpha = 180, red = 50, green = 50, blue = 50}
 local C_LABEL = '\\cs(200,220,255)'
@@ -43,8 +44,32 @@ Pdif = {
     pools = {},            -- key -> {d = {...}, crits = 0, misses = 0, since = 0, est = nil, cap0 = 3.25, attack = n}
     pool_order = {},
     debug = false,
-    last = nil,            -- latest result for the current target (for a future GearSwap hook)
+    last = nil,            -- latest result for the current target
+    sent = nil,            -- last message sent to GearSwap (only resent when it changes)
 }
+
+-- ---------------------------------------------------------------------------
+-- GearSwap link (EB2-GearSwap.lua). EB2 decides; GearSwap only obeys "yes"/"no".
+-- Message (version 1):  gs c eb2 pdif 1 <yes|no|unknown> <target id> <verdict>
+-- Decision rule lives HERE so it can change without touching anyone's GearSwap files:
+--   PDL helps when hits are fully or partly capped.
+-- ---------------------------------------------------------------------------
+local PDL_VERDICTS = {full = true, partial = true}
+
+function Pdif:sendToGearSwap(verdict, target_id)
+    -- Auto-swap off: say nothing to GearSwap (one final "off" if we had been talking to it).
+    if not (self.cfg and self.cfg.gs_autoswap) then
+        local off = 'gs c eb2 pdif 1 no 0 off'
+        if self.sent and self.sent ~= off then self.sent = off; windower.send_command(off) end
+        return
+    end
+    local use = not verdict and 'unknown' or (PDL_VERDICTS[verdict] and 'yes' or 'no')
+    local msg = ('gs c eb2 pdif 1 %s %d %s'):format(use, target_id or 0, verdict or 'unknown')
+    if msg ~= self.sent then
+        self.sent = msg
+        windower.send_command(msg)
+    end
+end
 
 -- ---------------------------------------------------------------------------
 -- Helpers
@@ -194,7 +219,7 @@ function Pdif:update(setup_mode)
         self:initialize(settings and settings.pdif_bar or DEFAULT_CFG)
     end
     if not self.text or not self.cfg then return end
-    if not self.cfg.show then self.text:hide(); return end
+    if not self.cfg.show then self.text:hide(); self:sendToGearSwap(nil, 0); return end
 
     local pool
     if setup_mode then
@@ -204,11 +229,14 @@ function Pdif:update(setup_mode)
         local mob = windower.ffxi.get_mob_by_target('t')
         -- Only while you're engaged on a monster
         if not me or me.status ~= 1 or not mob or not mob.id or mob.id <= 0 or not mob.is_npc or mob.spawn_type ~= 16 then
-            self.text:hide(); self.last = nil; return
+            self.text:hide(); self.last = nil
+            self:sendToGearSwap(nil, 0)
+            return
         end
         local weapon = main_weapon_skill()
         pool = self.pools[pool_key(mob.id, weapon)]
         self.last = pool and pool.est and {verdict = PM.verdict(pool.est), est = pool.est, attack = pool.attack, target = mob.id} or nil
+        self:sendToGearSwap(self.last and self.last.verdict or nil, mob.id)
     end
 
     local lines = self:buildLines(pool)
@@ -247,8 +275,18 @@ function Pdif:handleCommand(args)
         say('Hits needed before an estimate: '..self.cfg.min_samples)
     elseif cmd == 'debug' then
         self.debug = not self.debug; say('Debug '..(self.debug and 'on' or 'off'))
+    elseif cmd == 'autoswap' then
+        local a = (args[2] or ''):lower()
+        if a == 'on' then self.cfg.gs_autoswap = true elseif a == 'off' then self.cfg.gs_autoswap = false
+        else self.cfg.gs_autoswap = not self.cfg.gs_autoswap end
+        settings:save()
+        if self.cfg.gs_autoswap then self.sent = nil end   -- resend with the new setting
+        say('GearSwap auto-swap '..(self.cfg.gs_autoswap and 'ON: capped weapon skills get your sets.PDL pieces.' or 'OFF.'))
+        if self.cfg.gs_autoswap then say('Needs EB2-GearSwap.lua in your GearSwap lua. See //eb gs install') end
+    elseif cmd == 'resend' then
+        self.sent = nil   -- GearSwap reloaded; send the current state again on the next update
     elseif cmd == 'status' then
-        say(('Attack (from the game): %d'):format(self.attack))
+        say(('Attack (from the game): %d · GearSwap auto-swap: %s'):format(self.attack, self.cfg.gs_autoswap and 'on' or 'off'))
         local mob = windower.ffxi.get_mob_by_target('t')
         local pool = mob and self.pools[pool_key(mob.id, main_weapon_skill())]
         if not pool then say('No hits recorded on your current target with this Attack/weapon/debuffs yet.') return end
@@ -266,6 +304,7 @@ function Pdif:handleCommand(args)
             '  samples <n>   Hits needed before an estimate (default 30)',
             '  status        Print the numbers behind the current estimate',
             '  debug         Log each recorded hit',
+            '  autoswap [on/off]  Let GearSwap put on your PDL set when you\'re capped (off by default)',
             '  Move it with //eb setup like the other bars.',
         }) do windower.add_to_chat(207, l) end
     end

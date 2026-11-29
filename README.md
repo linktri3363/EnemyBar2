@@ -146,6 +146,8 @@ With auto profile switching on, changing jobs can overwrite these (`//eb profile
 //eb pdif samples <n>     - Hits needed before an estimate (default 30)
 //eb pdif status          - Print the numbers behind the current estimate
 //eb pdif debug           - Log each recorded hit
+//eb pdif autoswap on/off - Let GearSwap use your PDL set when you're capped (off by default)
+//eb gs install           - Copy EB2-GearSwap.lua into GearSwap (see GEARSWAP_GUIDE.md)
 ```
 
 ### Debuffs
@@ -277,7 +279,22 @@ ratio can't be known (every higher ratio gives the same damage), so it isn't sho
 and "Attack to reach cap" include the target's level penalty and are approximate.
 
 Drag it in `//eb setup` like the other bars. Settings (`pdif_bar` in `data/settings.xml`): `pos`,
-`font`, `font_size` (0 = match the target bar), `show`, `min_samples`.
+`font`, `font_size` (0 = match the target bar), `show`, `min_samples`, `gs_autoswap`.
+
+### GearSwap auto-swap (optional)
+EB2 can tell your GearSwap lua to put on your **PDL** gear for weapon skills when your hits are capped.
+It works with Mote's framework, Selindrile's framework, or a lua with no framework:
+
+1. `//eb gs install` copies `EB2-GearSwap.lua` into `GearSwap\libs\`.
+2. Add `include('EB2-GearSwap.lua')` to the bottom of your globals file or job lua.
+3. Add a `sets.PDL` with just the pieces to swap in (optionally `sets.PDL['Savage Blade']` per weapon skill).
+4. `//gs reload`, then `//eb pdif autoswap on`. Check with `//gs c eb2 status`.
+
+**Step-by-step guide (easy reading): [GEARSWAP_GUIDE.md](GEARSWAP_GUIDE.md)**
+
+It only adds pieces on top of the weapon skill set your lua already chose, only for weapon skills, and only on
+the monster EB2 measured. Your own `//gs c` commands keep working. EB2 makes the decision, so improvements to
+EB2's math never require changes to your lua.
 
 ## Limbus Chest Tracker
 

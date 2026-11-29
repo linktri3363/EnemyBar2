@@ -803,6 +803,8 @@ function EnemyBar:handleCommand(c, ...)
             TargetInfo:handleCommand(args)
         elseif c == 'pdif' or c == 'pd' then
             Pdif:handleCommand(args)
+        elseif c == 'gs' then
+            EnemyBar:gearswapCommand(args)
         elseif c == 'df' or c == 'debuffs' or c == 'debuffing' then
             Debuffs:handleCommand(args)
         else
@@ -986,6 +988,7 @@ function EnemyBar:showHelp()
         '9. targetinfo/ti [on/off/id/hex/speed/name] - Target ID, hex ID and speed (//eb ti help)',
         '10. df/debuffs [help] - Debuff icons and timers on the target bar (//eb df help)',
         '11. pdif/pd [on/off/reset/status] - Are your hits at the pDIF cap? (//eb pdif help)',
+        '12. gs install - Copy EB2-GearSwap.lua into GearSwap so your lua can use EB2 features',
         '',
         'NEW in v2.3 - v2.5:',
         '• Limbus chest tracker for Apollyon and Temenos (formerly LimbusHelper)',
@@ -1206,6 +1209,44 @@ end
 -- Event handlers
 windower.register_event('prerender', mainUpdate)
 
+
+-- //eb gs install : copy EB2-GearSwap.lua into Windower/addons/GearSwap/libs/
+function EnemyBar:gearswapCommand(args)
+    local sub = (args[1] or 'help'):lower()
+    if sub ~= 'install' then
+        windower.add_to_chat(207, 'EnemyBar: //eb gs install  - copies EB2-GearSwap.lua into GearSwap\\libs\\')
+        windower.add_to_chat(207, 'Then add this line to your GearSwap lua:  include(\'EB2-GearSwap.lua\')')
+        return
+    end
+    local src = windower.addon_path .. 'EB2-GearSwap.lua'
+    local dest_dir = windower.windower_path .. 'addons/GearSwap/libs/'
+    local f = io.open(src, 'rb')
+    if not f then windower.add_to_chat(123, 'EnemyBar: EB2-GearSwap.lua is missing from the EnemyBar2 folder. Re-download EB2.') return end
+    local data = f:read('*a'); f:close()
+    if not windower.dir_exists(dest_dir) then
+        windower.add_to_chat(123, 'EnemyBar: GearSwap\'s libs folder was not found: ' .. dest_dir)
+        return
+    end
+    local dest = dest_dir .. 'EB2-GearSwap.lua'
+    local old = io.open(dest, 'rb')
+    if old then
+        local existing = old:read('*a'); old:close()
+        if not existing:find('EB2-GearSwap.lua - connects EnemyBar2', 1, true) then
+            windower.add_to_chat(123, 'EnemyBar: a different file named EB2-GearSwap.lua is already in GearSwap\\libs. Not replacing it.')
+            return
+        end
+        if existing == data then
+            windower.add_to_chat(207, 'EnemyBar: EB2-GearSwap.lua is already installed and up to date.')
+            return
+        end
+    end
+    local out = io.open(dest, 'wb')
+    if not out then windower.add_to_chat(123, 'EnemyBar: could not write ' .. dest) return end
+    out:write(data); out:close()
+    windower.add_to_chat(207, 'EnemyBar: installed EB2-GearSwap.lua into GearSwap\\libs.')
+    windower.add_to_chat(207, 'Next: add this line to your GearSwap lua, then //gs reload :  include(\'EB2-GearSwap.lua\')')
+end
+
 windower.register_event('incoming chunk', function(id, data)
     ActionTracker:handleActionPacket(id, data)
     EnemyBar:handlePartyPackets(id, data)
@@ -1422,7 +1463,8 @@ local defaults = {
     pdif_bar = {
         pos={x=1500,y=135},
         font='Grammara', font_size=0,   -- 0 = match the target bar's font size
-        show=true, min_samples=30
+        show=true, min_samples=30,
+        gs_autoswap=false   -- //eb pdif autoswap on: GearSwap puts on sets.PDL when capped
     },
     targetinfo_bar = {
         pos={x=1500,y=65},
