@@ -1047,6 +1047,22 @@ local DETAILS_DEMO = {
     cs(LABEL, 'Burn:')..' '..cs(ELEMENT_RGB[0], 'Fire Shot x2'),
 }
 
+-- Read-only for other modules (pdif.lua): a signature of the Defense-lowering debuffs on a mob
+-- (Dia, Defense Down, Box Step's Sluggish Daze), e.g. "134:25,149:0". Same signature = same Defense.
+local DEF_DOWN = {[134] = true, [149] = true, [558] = true, [391] = true, [392] = true, [393] = true, [394] = true, [395] = true}
+function Debuffs:defenseSignature(target_id)
+    local m = target_id and debuffed_mobs[target_id]
+    if not m then return '' end
+    local parts = {}
+    for effect, entry in pairs(m) do
+        if DEF_DOWN[effect] and type(entry) == 'table' and not entry.expired_at then
+            parts[#parts + 1] = effect .. ':' .. tostring(entry.id or 0)
+        end
+    end
+    table.sort(parts)
+    return table.concat(parts, ',')
+end
+
 function DebuffDetails:update(setup_mode, tid)
     local d = dcfg()
     local size = d.font_size

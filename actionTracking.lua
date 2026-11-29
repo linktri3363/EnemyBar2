@@ -133,6 +133,7 @@ function ActionTracker:handleActionPacket(id, data)
                 self:trackActions(ai)
                 self:trackDebuffs(ai)
                 self:handleActionAlerts(ai)
+                if Pdif then Pdif:handleAction(ai) end
             end
         elseif id == 0x029 then
             self:handleStatusPacket(data)

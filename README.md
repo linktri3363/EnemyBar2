@@ -138,6 +138,16 @@ With auto profile switching on, changing jobs can overwrite these (`//eb profile
 //eb ti help              - Show TargetInfo commands
 ```
 
+### pDIF
+`//eb pdif` and `//eb pd` both work.
+```
+//eb pdif on / off        - Show or hide the pDIF line
+//eb pdif reset           - Clear recorded hits
+//eb pdif samples <n>     - Hits needed before an estimate (default 30)
+//eb pdif status          - Print the numbers behind the current estimate
+//eb pdif debug           - Log each recorded hit
+```
+
 ### Debuffs
 `//eb df`, `//eb debuffs` and `//eb debuffing` all work.
 ```
@@ -242,6 +252,32 @@ matches the target bar's font size and follows it if that changes.
 
 If you used the standalone TargetInfo addon, unload it (`//lua unload targetinfo`) and remove it from
 `scripts/init.txt`.
+
+## pDIF (are your hits at the cap?)
+
+Shows whether your melee damage on your current target is hitting the **pDIF cap**, worked out from
+your own hits. It appears while you're engaged on a monster:
+
+- **FULLY CAPPED**: more Attack adds nothing; **PDL** (Physical Damage Limit) adds damage
+- **Partly capped (x% of hits)**: both Attack and PDL help
+- **At the cap edge**: your top hits are right at the cap
+- **Not capped**: more Attack adds damage. Also shows the attack/defense ratio, the target's
+  effective Defense, and roughly how much more Attack would make your hits start reaching the cap
+
+**How it works.** Each attack round, the first swing (always your main hand) is recorded if it's a
+normal, non-crit hit. Your Attack comes straight from the game (the number on your status screen).
+Hits are grouped by target, by the Defense-lowering debuffs on it (Dia, Defense Down, Box Step) and by
+your Attack and weapon, so a debuff landing or a buff wearing off starts a fresh group instead of
+mixing data. After 30 hits it fits BG-Wiki's melee pDIF model to them (`pdif_math.lua`).
+
+**How accurate.** Checked against thousands of simulated fights: the "fully capped" and "partly capped"
+verdicts were right every time at 30 hits; the share of capped hits is within about 5 points at
+40 hits; the ratio is within about 0.15 when you're not capped. Once you're fully capped the exact
+ratio can't be known (every higher ratio gives the same damage), so it isn't shown. "Effective Defense"
+and "Attack to reach cap" include the target's level penalty and are approximate.
+
+Drag it in `//eb setup` like the other bars. Settings (`pdif_bar` in `data/settings.xml`): `pos`,
+`font`, `font_size` (0 = match the target bar), `show`, `min_samples`.
 
 ## Limbus Chest Tracker
 

@@ -21,6 +21,7 @@ require('bars')
 require('actionTracking')
 require('limbus')
 require('targetinfo')
+require('pdif')
 require('debuffs')
 
 -- Aggro tracking scope. Loaded from settings.tracking (see defaults below)
@@ -288,6 +289,7 @@ function EnemyBar:initializeBars()
         -- Text modules (limbus.lua, targetinfo.lua)
         Limbus:initialize(settings.limbus_bar)
         TargetInfo:initialize(settings.targetinfo_bar)
+        Pdif:initialize(settings.pdif_bar)
 
         -- Windower draws images/texts in creation order, newest on top. The bars
         -- were just recreated (profile switch on job change, bar setting change,
@@ -799,6 +801,8 @@ function EnemyBar:handleCommand(c, ...)
             Limbus:handleCommand(args)
         elseif c == 'targetinfo' or c == 'ti' then
             TargetInfo:handleCommand(args)
+        elseif c == 'pdif' or c == 'pd' then
+            Pdif:handleCommand(args)
         elseif c == 'df' or c == 'debuffs' or c == 'debuffing' then
             Debuffs:handleCommand(args)
         else
@@ -981,6 +985,7 @@ function EnemyBar:showHelp()
         '8. limbus/lh [reset/sector/show/hide/toggle/on/off/pos/debug] - Limbus chest tracker (//eb lh help)',
         '9. targetinfo/ti [on/off/id/hex/speed/name] - Target ID, hex ID and speed (//eb ti help)',
         '10. df/debuffs [help] - Debuff icons and timers on the target bar (//eb df help)',
+        '11. pdif/pd [on/off/reset/status] - Are your hits at the pDIF cap? (//eb pdif help)',
         '',
         'NEW in v2.3 - v2.5:',
         '• Limbus chest tracker for Apollyon and Temenos (formerly LimbusHelper)',
@@ -1164,6 +1169,10 @@ local function mainUpdate()
     if not ok then
         windower.add_to_chat(123, 'EnemyBar: TargetInfo update error - ' .. tostring(lerr))
     end
+    ok, lerr = pcall(Pdif.update, Pdif, EnemyBar.state.setup)
+    if not ok then
+        windower.add_to_chat(123, 'EnemyBar: pDIF update error - ' .. tostring(lerr))
+    end
     
     if EnemyBar.player_id then
         EnemyBar:scanClaimedMobs()
@@ -1200,10 +1209,15 @@ windower.register_event('prerender', mainUpdate)
 windower.register_event('incoming chunk', function(id, data)
     ActionTracker:handleActionPacket(id, data)
     EnemyBar:handlePartyPackets(id, data)
+    if id == 0x061 then
+        local ok, perr = pcall(Pdif.handlePacket, Pdif, id, data)
+        if not ok then windower.add_to_chat(123, 'EnemyBar: pDIF packet error - ' .. tostring(perr)) end
+    end
 end)
 
 windower.register_event('zone change', function()
     ActionTracker:resetTrackedData()
+    Pdif:reset()
 end)
 
 windower.register_event('addon command', function(...)
@@ -1294,7 +1308,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
         
         -- Modules first: the debuff icons sit on top of the target bar, so they
         -- must win the click (they only slide sideways along the bar)
-        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, TargetInfo}) do
+        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, TargetInfo, Pdif}) do
             if module:hover(x, y) then
                 dragged = {module = module, x = x, y = y}
                 return true
@@ -1334,6 +1348,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
             settings.aggro_bar.pos = {x=EnemyBar.bars.aggro[1].x, y=EnemyBar.bars.aggro[1].y}
             settings.limbus_bar.pos = {x=Limbus.x, y=Limbus.y}
             settings.targetinfo_bar.pos = {x=TargetInfo.x, y=TargetInfo.y}
+            settings.pdif_bar.pos = {x=Pdif.x, y=Pdif.y}
             settings.debuff_details.pos = {x=DebuffDetails.x, y=DebuffDetails.y}
             settings:save()
             dragged = nil
@@ -1404,6 +1419,11 @@ local defaults = {
         pos={x=1300,y=120}, font='Grammara', font_size=0,   -- 0 = match the target bar
         show=true, show_shots=true
     },
+    pdif_bar = {
+        pos={x=1500,y=135},
+        font='Grammara', font_size=0,   -- 0 = match the target bar's font size
+        show=true, min_samples=30
+    },
     targetinfo_bar = {
         pos={x=1500,y=65},
         font='Grammara', font_size=0,   -- 0 = match the target bar's font size
@@ -1438,5 +1458,5 @@ end)
 EnemyBar:cachePartyMembers()
 
 -- Welcome message
-windower.add_to_chat(207, 'EnemyBar Enhanced v2.5 loaded! Limbus (//eb lh), TargetInfo (//eb ti) and Debuffs (//eb df) included.')
+windower.add_to_chat(207, 'EnemyBar Enhanced v2.5 loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df) and pDIF (//eb pdif) included.')
 windower.add_to_chat(207, 'Use //eb help for commands, //eb profile list for job profiles.')
