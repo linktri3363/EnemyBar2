@@ -24,7 +24,7 @@ local res = require('resources')
 local PM = require('pdif_math')
 
 local DEFAULT_CFG = {pos = {x = 1500, y = 135}, font = 'Grammara', font_size = 0, show = true, min_samples = 30,
-                     gs_autoswap = false}
+                     gs_autoswap = false, memory = true}
 
 local STROKE = {width = 2, alpha = 180, red = 50, green = 50, blue = 50}
 local C_LABEL = '\\cs(200,220,255)'
@@ -71,6 +71,94 @@ function Pdif:sendToGearSwap(verdict, target_id)
         self.sent = msg
         windower.send_command(msg)
     end
+end
+
+-- ---------------------------------------------------------------------------
+-- Memory: remembered thresholds per enemy, so a known setup gets an answer without waiting for hits.
+--   Key: zone | enemy name | weapon type | Defense-lowering debuffs on it
+--   cap   = lowest Attack at which you were FULLY capped   (at or above it: fully capped)
+--   nocap = highest Attack at which you were NOT fully capped (at or below it: not)
+--   A 3% margin keeps borderline Attack values waiting for real hits, and live hits always win:
+--   a result that contradicts a threshold removes it. Saved per character in data/.
+-- ---------------------------------------------------------------------------
+local MARGIN = 0.03
+Pdif.mem = nil
+Pdif.mem_owner = nil
+
+local function mem_path(name) return windower.addon_path .. 'data/pdif_memory_' .. name .. '.txt' end
+
+local function sig_of(target_id) return (Debuffs and Debuffs.defenseSignature) and Debuffs:defenseSignature(target_id) or '' end
+
+function Pdif:memLoad()
+    local me = windower.ffxi.get_player()
+    if not me or not me.name then return end
+    if self.mem_owner == me.name and self.mem then return end
+    self.mem, self.mem_owner = {}, me.name
+    local f = io.open(mem_path(me.name), 'r')
+    if not f then return end
+    for line in f:lines() do
+        -- zone<TAB>name<TAB>weapon<TAB>sig<TAB>cap<TAB>nocap
+        local z, n, w, g, c, nc = line:match('^(%d+)\t([^\t]+)\t(%d+)\t([^\t]*)\t(%-?%d*)\t(%-?%d*)$')
+        if z then
+            self.mem[z..'|'..n..'|'..w..'|'..g] = {zone = tonumber(z), name = n, weapon = tonumber(w), sig = g,
+                cap = tonumber(c), nocap = tonumber(nc)}
+        end
+    end
+    f:close()
+end
+
+function Pdif:memSave()
+    if not self.mem or not self.mem_owner then return end
+    local f = io.open(mem_path(self.mem_owner), 'w')
+    if not f then return end
+    local keys = {}
+    for k in pairs(self.mem) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do
+        local e = self.mem[k]
+        if e.cap or e.nocap then
+            f:write(('%d\t%s\t%d\t%s\t%s\t%s\n'):format(e.zone, e.name, e.weapon, e.sig, e.cap or '', e.nocap or ''))
+        end
+    end
+    f:close()
+end
+
+local function mem_key(zone, name, weapon, sig) return zone..'|'..name..'|'..weapon..'|'..sig end
+
+-- Learn from a finished live estimate.
+function Pdif:memLearn(target_id, weapon, attack, verdict)
+    if not (self.cfg and self.cfg.memory) or not attack or attack <= 0 then return end
+    self:memLoad()
+    if not self.mem then return end
+    local mob = windower.ffxi.get_mob_by_id(target_id)
+    local info = windower.ffxi.get_info()
+    if not mob or not mob.name or not info then return end
+    local sig = sig_of(target_id)
+    local k = mem_key(info.zone, mob.name, weapon, sig)
+    local e = self.mem[k] or {zone = info.zone, name = mob.name, weapon = weapon, sig = sig}
+    local before = (e.cap or '')..'/'..(e.nocap or '')
+    if verdict == 'full' then
+        if not e.cap or attack < e.cap then e.cap = attack end
+        if e.nocap and e.nocap >= attack then e.nocap = nil end      -- contradiction: drop the old threshold
+    else
+        if not e.nocap or attack > e.nocap then e.nocap = attack end
+        if e.cap and e.cap <= attack then e.cap = nil end
+    end
+    self.mem[k] = e
+    if (e.cap or '')..'/'..(e.nocap or '') ~= before then self:memSave() end
+end
+
+-- Remembered verdict for the current target and Attack, or nil.
+function Pdif:memLookup(target_id, mob_name, weapon, attack)
+    if not (self.cfg and self.cfg.memory) or not attack or attack <= 0 then return nil end
+    self:memLoad()
+    local info = windower.ffxi.get_info()
+    if not self.mem or not info then return nil end
+    local e = self.mem[mem_key(info.zone, mob_name, weapon, sig_of(target_id))]
+    if not e then return nil end
+    if e.cap and attack >= e.cap * (1 + MARGIN) then return 'full', e end
+    if e.nocap and attack <= e.nocap * (1 - MARGIN) then return 'none', e end
+    return nil, e
 end
 
 -- ---------------------------------------------------------------------------
@@ -147,7 +235,10 @@ function Pdif:handleAction(ai)
     local need = self.cfg and self.cfg.min_samples or DEFAULT_CFG.min_samples
     if #pool.d >= need and (pool.since >= REESTIMATE_EVERY or not pool.est) then
         local ok, est = pcall(PM.estimate, pool.d, pool.cap0)
-        if ok and est then pool.est = est end
+        if ok and est then
+            pool.est = est
+            self:memLearn(t.id, weapon, pool.attack, PM.verdict(est))
+        end
         pool.since = 0
     end
 end
@@ -180,11 +271,18 @@ end
 local function pct(f) return math.floor(f * 100 + 0.5)..'%' end
 
 -- Lines for a pool (or nil to hide)
-function Pdif:buildLines(pool)
+function Pdif:buildLines(pool, remembered)
     local need = self.cfg.min_samples or DEFAULT_CFG.min_samples
     local head = C_LABEL..'pDIF'..C_END..' '
     if not pool or #pool.d < need then
         local n = pool and #pool.d or 0
+        local count = C_DIM..('hits %d/%d'):format(n, need)..C_END
+        if remembered == 'full' then
+            return {head..C_CAP..'FULLY CAPPED'..C_END..' '..C_DIM..'(remembered)'..C_END..'  '..count,
+                    C_DIM..'More Attack: no gain · PDL: adds damage'..C_END}
+        elseif remembered == 'none' then
+            return {head..C_OK..'Not fully capped'..C_END..' '..C_DIM..'(remembered)'..C_END..'  '..count}
+        end
         return {head..C_DIM..('collecting hits %d/%d'):format(n, need)..C_END}
     end
     local est = pool.est
@@ -237,11 +335,17 @@ function Pdif:update(setup_mode)
         end
         local weapon = main_weapon_skill()
         pool = self.pools[pool_key(mob.id, weapon)]
-        self.last = pool and pool.est and {verdict = PM.verdict(pool.est), est = pool.est, attack = pool.attack, target = mob.id} or nil
+        if pool and pool.est then
+            self.last = {verdict = PM.verdict(pool.est), est = pool.est, attack = pool.attack, target = mob.id}
+        else
+            -- No live answer yet: use what we remember about this enemy, if anything.
+            local v = self:memLookup(mob.id, mob.name, weapon, self.attack)
+            self.last = v and {verdict = v, remembered = true, attack = self.attack, target = mob.id} or nil
+        end
         self:sendToGearSwap(self.last and self.last.verdict or nil, mob.id)
     end
 
-    local lines = self:buildLines(pool)
+    local lines = self:buildLines(pool, not setup_mode and self.last and self.last.remembered and self.last.verdict)
     if not lines then self.text:hide(); return end
     self.text:text(table.concat(lines, '\n'))
     self.text:pos(self.x, self.y)
@@ -285,6 +389,35 @@ function Pdif:handleCommand(args)
         if self.cfg.gs_autoswap then self.sent = nil end   -- resend with the new setting
         say('GearSwap auto-swap '..(self.cfg.gs_autoswap and 'ON: when fully capped, weapon skills get your sets.PDL pieces.' or 'OFF.'))
         if self.cfg.gs_autoswap then say('Needs EB2-GearSwap.lua in your GearSwap lua. See //eb gs install') end
+    elseif cmd == 'memory' or cmd == 'mem' then
+        local a = (args[2] or ''):lower()
+        if a == 'on' or a == 'off' then
+            self.cfg.memory = (a == 'on'); settings:save()
+            say('Memory '..(self.cfg.memory and 'on' or 'off')..'.')
+            return
+        end
+        self:memLoad()
+        local list = {}
+        for _, e in pairs(self.mem or {}) do list[#list + 1] = e end
+        if #list == 0 then say('Nothing remembered yet. Fight something until the pDIF line gives a verdict.') return end
+        table.sort(list, function(x, y) return x.name < y.name end)
+        say(#list..' remembered (enemy · weapon type · debuffs: fully capped at / not capped at):')
+        for _, e in ipairs(list) do
+            local zone = res.zones[e.zone] and res.zones[e.zone].en or ('zone '..e.zone)
+            local wt = res.skills[e.weapon] and res.skills[e.weapon].en or ('skill '..e.weapon)
+            windower.add_to_chat(207, ('  %s (%s) · %s · %s: %s / %s'):format(e.name, zone, wt,
+                e.sig ~= '' and e.sig or 'no def-down', e.cap and ('>= '..e.cap..' Atk') or '-', e.nocap and ('<= '..e.nocap..' Atk') or '-'))
+        end
+    elseif cmd == 'forget' then
+        self:memLoad()
+        local who = table.concat(args, ' ', 2)
+        if who == '' then say('Usage: //eb pdif forget <enemy name>  or  //eb pdif forget all') return end
+        local n = 0
+        for k, e in pairs(self.mem or {}) do
+            if who:lower() == 'all' or e.name:lower() == who:lower() then self.mem[k] = nil; n = n + 1 end
+        end
+        self:memSave()
+        say(('Forgot %d entr%s.'):format(n, n == 1 and 'y' or 'ies'))
     elseif cmd == 'resend' then
         self.sent = nil   -- GearSwap reloaded; send the current state again on the next update
     elseif cmd == 'status' then
@@ -307,6 +440,8 @@ function Pdif:handleCommand(args)
             '  status        Print the numbers behind the current estimate',
             '  debug         Log each recorded hit',
             '  autoswap [on/off]  Let GearSwap put on your PDL set when you\'re capped (off by default)',
+            '  memory [on/off]    List what\'s remembered per enemy, or turn memory on/off',
+            '  forget <name|all>  Forget an enemy (or everything)',
             '  Move it with //eb setup like the other bars.',
         }) do windower.add_to_chat(207, l) end
     end

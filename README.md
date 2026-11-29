@@ -147,6 +147,8 @@ With auto profile switching on, changing jobs can overwrite these (`//eb profile
 //eb pdif status          - Print the numbers behind the current estimate
 //eb pdif debug           - Log each recorded hit
 //eb pdif autoswap on/off - Let GearSwap use your PDL set when you're capped (off by default)
+//eb pdif memory [on/off]  - List what's remembered per enemy, or turn memory on/off
+//eb pdif forget <name|all> - Forget an enemy (or everything)
 //eb gs install           - Copy EB2-GearSwap.lua into GearSwap (see GEARSWAP_GUIDE.md)
 ```
 
@@ -280,6 +282,17 @@ and "Attack to reach cap" include the target's level penalty and are approximate
 
 Drag it in `//eb setup` like the other bars. Settings (`pdif_bar` in `data/settings.xml`): `pos`,
 `font`, `font_size` (0 = match the target bar), `show`, `min_samples`, `gs_autoswap`.
+
+### Memory (skips the wait next time)
+Each verdict is remembered per enemy (zone + name), weapon type and Defense-lowering debuffs, as two Attack
+thresholds: the **lowest Attack you were fully capped at** and the **highest Attack you weren't**. Next time you
+fight that enemy, if your Attack is clearly past a threshold (3% margin), the verdict shows right away as
+`FULLY CAPPED (remembered)` or `Not fully capped (remembered)`, and GearSwap auto-swap uses it, so there's no
+30-hit wait. Live hits always win: once 30 fresh hits come in, the live estimate takes over, and a result
+that contradicts a threshold removes it. Saved per character in `data/pdif_memory_<Name>.txt`.
+
+Bosses that share a name across difficulty levels (e.g. Odyssey Gaol V15/V25) have different Defense; the
+3% margin and live correction cover that, or use `//eb pdif forget <name>`.
 
 ### GearSwap auto-swap (optional)
 EB2 can tell your GearSwap lua to put on your **PDL** gear for weapon skills when your hits are **fully** capped
