@@ -921,6 +921,25 @@ function Debuffs:draw(bar, entries, th_text)
     local left_anchor = c.anchor ~= 'right'
     local ax = self:anchorX(bar)
     local icon_y = bar.y + BAR_HEIGHT - size + c.offset_y
+
+    -- Windower always draws text above images, so an icon can't cover the bar's name/HP% text.
+    -- If the name is long enough to reach the icons, slide the row to just past the end of the text.
+    -- (The saved position is the preferred spot; it's used whenever the name is short enough.)
+    if n > 0 and bar.name_text and bar.name_text.extents then
+        local ok, tw = pcall(bar.name_text.extents, bar.name_text)
+        local tx = bar.name_text.pos and select(1, bar.name_text:pos())
+        if ok and tw and tw > 0 and tx then
+            local text_end = tx + tw + 3
+            local row_w = n * size + (n - 1) * gap
+            local row_left = left_anchor and ax or (ax - row_w)
+            local row_top, row_bottom = icon_y, icon_y + size
+            local text_top, text_bottom = bar.y, bar.y + BAR_HEIGHT
+            local overlaps_v = row_top < text_bottom and row_bottom > text_top
+            if overlaps_v and row_left < text_end and row_left + row_w > tx then
+                ax = left_anchor and text_end or (text_end + row_w)
+            end
+        end
+    end
     local timer_y = bar.y + BAR_HEIGHT + 1 + c.offset_y
     local char_w = c.timer_size * 0.65
     self.x, self.y = ax, icon_y
