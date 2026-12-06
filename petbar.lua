@@ -53,7 +53,9 @@ end
 
 function Pet:place()
     if self.bar then bars.move(self.bar, self.x, self.y) end
-    if self.info then self.info:pos(self.x + 2, self.y + 14) end
+    -- Under the name text, which itself hangs below the bar (EB2 draws it a few px down at the name font size)
+    local name_bottom = 3 + (14 - (self.cfg and self.cfg.font_size or 12)) / 4 + (self.cfg and self.cfg.font_size or 12) * 1.4
+    if self.info then self.info:pos(self.x + 2, self.y + math.floor(name_bottom + 3)) end
 end
 
 function Pet:hide()
