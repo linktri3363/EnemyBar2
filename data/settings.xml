@@ -229,6 +229,12 @@
                 <y>51.818771362305</y>
             </pos>
         </limbus_bar>
+        <pet_bar>
+            <pos>
+                <x>868.439453125</x>
+                <y>923.66876220703</y>
+            </pos>
+        </pet_bar>
         <subtarget_bar>
             <pos>
                 <x>535</x>
@@ -294,8 +300,8 @@
         </limbus_bar>
         <pet_bar>
             <pos>
-                <x>868.439453125</x>
-                <y>923.66876220703</y>
+                <x>1050.7257080078</x>
+                <y>917.51879882812</y>
             </pos>
         </pet_bar>
         <subtarget_bar>
