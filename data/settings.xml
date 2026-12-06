@@ -92,6 +92,35 @@
             <show>true</show>
             <show_anywhere>false</show_anywhere>
         </limbus_bar>
+        <pdif_bar>
+            <font>Grammara</font>
+            <font_size>0</font_size>
+            <gs_autoswap>false</gs_autoswap>
+            <min_samples>30</min_samples>
+            <pos>
+                <x>1500</x>
+                <y>135</y>
+            </pos>
+            <show>true</show>
+        </pdif_bar>
+        <pet_bar>
+            <color>
+                <alpha>255</alpha>
+                <blue>120</blue>
+                <green>150</green>
+                <red>40</red>
+            </color>
+            <font>Arial</font>
+            <font_size>12</font_size>
+            <info_font>Grammara</info_font>
+            <info_size>8</info_size>
+            <pos>
+                <x>680</x>
+                <y>640</y>
+            </pos>
+            <show>true</show>
+            <width>250</width>
+        </pet_bar>
         <profile_settings>
             <auto_switch>true</auto_switch>
             <current_profile>auto</current_profile>
@@ -185,6 +214,7 @@
             <auto_update_enabled>true</auto_update_enabled>
             <keep_buff_after_timer>true</keep_buff_after_timer>
             <spacing>15</spacing>
+            <th_x>0</th_x>
             <x>193</x>
         </debuffs>
         <focustarget_bar>
@@ -262,6 +292,12 @@
                 <y>53.356323242188</y>
             </pos>
         </limbus_bar>
+        <pet_bar>
+            <pos>
+                <x>868.439453125</x>
+                <y>923.66876220703</y>
+            </pos>
+        </pet_bar>
         <subtarget_bar>
             <pos>
                 <x>920</x>
