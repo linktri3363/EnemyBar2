@@ -114,7 +114,20 @@ With auto profile switching on, changing jobs can overwrite these (`//eb profile
 //eb demo                            - Toggle demo mode
 ```
 
-### Limbus Chest Tracker
+### Pet Bar
+Your pet's HP as an EnemyBar2 bar: automaton, avatar, wyvern, jug pet or luopan. Under it, in the same small
+bold font as the other EB2 text: HP numbers (automatons), TP (gold at 1000+) and MP. It replaces the PetTP
+addon, so you can unload that one (`//lua u pettp`, and take it out of your auto-load list).
+
+| Command | What it does |
+|---|---|
+| `//eb pet on` / `off` / `toggle` | Show or hide it |
+| `//eb pet width <n>` | Bar width (default 250) |
+| `//eb pet size <n>` | Name font size (default 12) |
+
+Move it in setup mode (`//eb setup`), like the other bars.
+
+## Limbus Chest Tracker
 `//eb lh` and `//eb limbus` both work.
 ```
 //eb lh reset [apollyon/temenos/all]  - Reset tracking (no argument: current zone, or both outside Limbus)

@@ -22,6 +22,7 @@ require('actionTracking')
 require('limbus')
 require('targetinfo')
 require('pdif')
+require('petbar')
 require('debuffs')
 
 -- Aggro tracking scope. Loaded from settings.tracking (see defaults below)
@@ -290,6 +291,7 @@ function EnemyBar:initializeBars()
         Limbus:initialize(settings.limbus_bar)
         TargetInfo:initialize(settings.targetinfo_bar)
         Pdif:initialize(settings.pdif_bar)
+        Pet:initialize(settings.pet_bar)
 
         -- Windower draws images/texts in creation order, newest on top. The bars
         -- were just recreated (profile switch on job change, bar setting change,
@@ -797,6 +799,8 @@ function EnemyBar:handleCommand(c, ...)
             self:showHelp()
         elseif c == 'tracking' or c == 'track' then
             self:handleTrackingCommand(args)
+        elseif c == 'pet' then
+            Pet:handleCommand(args)
         elseif c == 'limbus' or c == 'lh' then
             Limbus:handleCommand(args)
         elseif c == 'targetinfo' or c == 'ti' then
@@ -989,6 +993,7 @@ function EnemyBar:showHelp()
         '10. df/debuffs [help] - Debuff icons and timers on the target bar (//eb df help)',
         '11. pdif/pd [on/off/reset/status] - Are your hits at the pDIF cap? (//eb pdif help)',
         '12. gs install - Copy EB2-GearSwap.lua into GearSwap so your lua can use EB2 features',
+        '13. pet [on/off/width <n>/size <n>] - Your pet\'s HP bar with TP and MP (replaces PetTP)',
         '',
         'NEW in v2.3 - v2.5:',
         '• Limbus chest tracker for Apollyon and Temenos (formerly LimbusHelper)',
@@ -1176,6 +1181,10 @@ local function mainUpdate()
     if not ok then
         windower.add_to_chat(123, 'EnemyBar: pDIF update error - ' .. tostring(lerr))
     end
+    ok, lerr = pcall(Pet.update, Pet, EnemyBar.state.setup)
+    if not ok then
+        windower.add_to_chat(123, 'EnemyBar: pet bar update error - ' .. tostring(lerr))
+    end
     
     if EnemyBar.player_id then
         EnemyBar:scanClaimedMobs()
@@ -1349,7 +1358,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
         
         -- Modules first: the debuff icons sit on top of the target bar, so they
         -- must win the click (they only slide sideways along the bar)
-        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, TargetInfo, Pdif}) do
+        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, TargetInfo, Pdif, Pet}) do
             if module:hover(x, y) then
                 dragged = {module = module, x = x, y = y}
                 return true
@@ -1390,6 +1399,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
             settings.limbus_bar.pos = {x=Limbus.x, y=Limbus.y}
             settings.targetinfo_bar.pos = {x=TargetInfo.x, y=TargetInfo.y}
             settings.pdif_bar.pos = {x=Pdif.x, y=Pdif.y}
+            settings.pet_bar.pos = {x=Pet.x, y=Pet.y}
             settings.debuff_details.pos = {x=DebuffDetails.x, y=DebuffDetails.y}
             settings:save()
             dragged = nil
@@ -1470,6 +1480,12 @@ local defaults = {
         pos={x=1500,y=65},
         font='Grammara', font_size=0,   -- 0 = match the target bar's font size
         show=true, show_full_id=true, show_hex_id=true, show_speed=true, show_target_name=false
+    },
+    pet_bar = {
+        pos={x=680,y=640}, width=250,
+        color={alpha=255,red=40,green=150,blue=120},
+        font='Arial', font_size=12, info_font='Grammara', info_size=8,
+        show=true
     },
     limbus_bar = {
         pos={x=150,y=500},
