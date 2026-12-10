@@ -275,8 +275,8 @@
         </aggro_bar>
         <debuff_details>
             <pos>
-                <x>1514.6148681641</x>
-                <y>160.76248168945</y>
+                <x>1515.3840332032</x>
+                <y>153.84373474121</y>
             </pos>
         </debuff_details>
         <debuffs>
@@ -284,7 +284,7 @@
             <keep_buff_after_timer>true</keep_buff_after_timer>
             <spacing>15</spacing>
             <th_x>0</th_x>
-            <x>240</x>
+            <x>285</x>
         </debuffs>
         <focustarget_bar>
             <pos>
@@ -298,6 +298,12 @@
                 <y>53.356323242188</y>
             </pos>
         </limbus_bar>
+        <pdif_bar>
+            <pos>
+                <x>657.02185058594</x>
+                <y>272.60624694824</y>
+            </pos>
+        </pdif_bar>
         <pet_bar>
             <pos>
                 <x>1050.7257080078</x>
@@ -318,7 +324,7 @@
                 <blue>100</blue>
             </color>
             <pos>
-                <x>690</x>
+                <x>710</x>
                 <y>70</y>
             </pos>
             <prediction_x>590.70001220703</prediction_x>
