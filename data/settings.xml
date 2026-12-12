@@ -82,6 +82,7 @@
             <width>250</width>
         </focustarget_bar>
         <gil_bar>
+            <coin_right>false</coin_right>
             <font>Grammara</font>
             <font_size>0</font_size>
             <hide_key>true</hide_key>
@@ -353,8 +354,9 @@
             </pos>
         </focustarget_bar>
         <gil_bar>
+            <coin_right>true</coin_right>
             <pos>
-                <x>1803.6090087891</x>
+                <x>1912.6090087891</x>
                 <y>-1.5812253952026</y>
             </pos>
         </gil_bar>
