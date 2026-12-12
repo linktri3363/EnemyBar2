@@ -141,7 +141,8 @@ bold outlined style. It replaces the PointWatch addon:
 - **Sparks** and **Accolades** (off by default)
 
 The per-hour rates only show while points are coming in: after your second gain, and until
-5 minutes pass with no gains. Merits show once the game sends them (it does on every zone).
+5 minutes pass with no gains. Merits are remembered per character, so they show right after a reload or login, and the
+game refreshes them every time you zone.
 - **Dynamis**: time left and which time-extension granules you have (O = have, X = missing)
 - **Abyssea**: visitant time and your lights
 

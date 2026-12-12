@@ -306,6 +306,7 @@ handlers[0x063] = function(data)
         Points.lp.current = p['Limit Points'] or Points.lp.current
         Points.lp.merits = p['Merit Points'] or Points.lp.merits
         Points.lp.max_merits = p['Max Merit Points'] or Points.lp.max_merits
+        Points:saveMerits()
     elseif p['Order'] == 5 then
         local player = windower.ffxi.get_player()
         if player and player.main_job_full then
@@ -373,8 +374,41 @@ windower.register_event('zone change', function(new_id, old_id)
     if not ok then windower.add_to_chat(123, 'EnemyBar Points: zone error - ' .. tostring(err)) end
 end)
 
+-- Merits: the game only sends them on zoning, so keep the last known values per character
+-- and show those right away after a reload or login.
+function Points:saveMerits()
+    local lp, cfg = self.lp, self.cfg
+    if not cfg or not lp.known then return end
+    local c = cfg.merit_cache
+    if type(c) == 'table' and c.merits == lp.merits and c.limit == lp.current and c.max == lp.max_merits then return end
+    cfg.merit_cache = {merits = lp.merits, limit = lp.current, max = lp.max_merits}
+    settings:save()
+end
+
+function Points:loadMerits()
+    local c = self.cfg and self.cfg.merit_cache
+    if type(c) ~= 'table' or not tonumber(c.merits) then return end
+    local lp = self.lp
+    lp.merits, lp.current, lp.max_merits = tonumber(c.merits), tonumber(c.limit) or 0, tonumber(c.max) or lp.max_merits
+    lp.known = true
+end
+
 windower.register_event('unload', function()
-    if Points.cfg then pcall(Points.saveMuffins, Points) end
+    if Points.cfg then
+        pcall(Points.saveMuffins, Points)
+        pcall(Points.saveMerits, Points)
+    end
+end)
+
+windower.register_event('logout', function()
+    if Points.cfg then
+        pcall(Points.saveMerits, Points)
+        pcall(Points.saveMuffins, Points)
+    end
+    -- Next character starts clean and loads its own saved merits and muffins
+    Points.muffins = nil
+    Points:resetState()
+    Points.loaded = false
 end)
 
 -- ---------------------------------------------------------------------------
@@ -443,6 +477,7 @@ function Points:initialize(cfg)
                 PointsData.update_abyssea_offset(zone)
             end
         end
+        self:loadMerits()
         -- Job points for the current job straight from memory (the merit/JP packets only
         -- arrive on zoning, so they may not be the last ones the game kept)
         local player = windower.ffxi.get_player()
@@ -633,6 +668,7 @@ function Points:handleCommand(args)
         local m = self.muffins
         self:resetState()
         self.muffins = m
+        self:loadMerits()
         say('rates and counters reset.')
     elseif cmd == 'muffins' or cmd == 'muffin' or cmd == 'galli' then
         if arg == 'always' or arg == 'sortie' or arg == 'off' then
