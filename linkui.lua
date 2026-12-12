@@ -29,7 +29,7 @@ Quick start:
 local texts = require('texts')
 local images = require('images')
 
-local ui = {VERSION = '1.0.0'}
+local ui = {VERSION = '1.2.0'}
 
 --------------------------------------------------------------------------------------------------
 -- Colors: {alpha, red, green, blue}
@@ -167,17 +167,24 @@ function Window:text_settings(x, y, size)
 	}
 end
 
+-- Box opacity: window option `opacity` (0.2-1, number or function) scales every box's alpha. Text stays solid.
+function Window:alpha(a)
+	local o = value(self.o.opacity)
+	if not o then return a end
+	return math.floor(a * math.max(0.2, math.min(1, o)) + 0.5)
+end
+
 -- Add a box with an optional text label.
 -- opts: color, text, size (font size), text_dy (label offset from the top, default 3), label = false (no text),
---       on_click, on_right, visible (bool or function(wdg)), data (anything you want back later)
+--       on_click, on_right, visible (bool or function(wdg)), data and kind (anything you want back later)
 function Window:add(id, x, y, w, h, opts)
 	opts = opts or {}
 	local ox, oy = self:origin()
 	local c = opts.color or ui.C.button
 	local wdg = {id = id, x = x, y = y, w = w, h = h, color = c, on_click = opts.on_click, on_right = opts.on_right,
-		visible = opts.visible, data = opts.data, text_dy = opts.text_dy or 3}
+		visible = opts.visible, data = opts.data, kind = opts.kind, text_dy = opts.text_dy or 3}
 	wdg.box = images.new({pos = {x = ox + x, y = oy + y}, size = {width = w, height = h}, draggable = false,
-		color = {alpha = c[1], red = c[2], green = c[3], blue = c[4]}, texture = {fit = false}})
+		color = {alpha = self:alpha(c[1]), red = c[2], green = c[3], blue = c[4]}, texture = {fit = false}})
 	if opts.label ~= false then
 		wdg.label = texts.new(opts.text or '', self:text_settings(ox + x + 4, oy + y + wdg.text_dy, opts.size))
 	end
@@ -205,7 +212,11 @@ function ui.set_color(wdg, c)
 	wdg.box:color(c[2], c[3], c[4])
 	wdg.box:alpha(c[1])
 end
-function Window:set_color(wdg, c) ui.set_color(wdg, c) end
+function Window:set_color(wdg, c)
+	if not wdg.box then return end
+	wdg.box:color(c[2], c[3], c[4])
+	wdg.box:alpha(self:alpha(c[1]))
+end
 
 -- `base` normally; the hover color when the mouse is over this widget
 function Window:hover_color(wdg, base) return self.hovered == wdg.id and ui.C.hover or (base or ui.C.button) end
@@ -308,9 +319,11 @@ function Window:mouse(kind, x, y, delta)
 		local w = self:inside(x, y) and self:widget_at(x, y)
 		local id = w and w.id or nil
 		if id ~= self.hovered then
+			local old = self.hovered
 			self.hovered = id
-			if self.o.on_hover then self.o.on_hover(id) end
-			redraw(self)
+			if self.o.on_hover then self.o.on_hover(id, old) end
+			-- Optional: redraw_on_hover(new_id, old_id) returns false to skip a costly redraw
+			if not self.o.redraw_on_hover or self.o.redraw_on_hover(id, old) then redraw(self) end
 		end
 		return false
 	end
@@ -393,7 +406,10 @@ end
 local KEYS = {[2] = {'1', '!'}, [3] = {'2', '@'}, [4] = {'3', '#'}, [5] = {'4', '$'}, [6] = {'5', '%'},
 	[7] = {'6', '^'}, [8] = {'7', '&'}, [9] = {'8', '*'}, [10] = {'9', '('}, [11] = {'0', ')'},
 	[12] = {'-', '_'}, [13] = {'=', '+'}, [26] = {'[', '{'}, [27] = {']', '}'}, [39] = {';', ':'},
-	[40] = {"'", '"'}, [51] = {',', '<'}, [52] = {'.', '>'}, [53] = {'/', '?'}, [57] = {' ', ' '}}
+	[40] = {"'", '"'}, [41] = {'`', '~'}, [51] = {',', '<'}, [52] = {'.', '>'}, [53] = {'/', '?'}, [57] = {' ', ' '},
+	-- number pad
+	[71] = {'7', '7'}, [72] = {'8', '8'}, [73] = {'9', '9'}, [75] = {'4', '4'}, [76] = {'5', '5'}, [77] = {'6', '6'},
+	[79] = {'1', '1'}, [80] = {'2', '2'}, [81] = {'3', '3'}, [82] = {'0', '0'}}
 for dik, ch in pairs({[16] = 'q', [17] = 'w', [18] = 'e', [19] = 'r', [20] = 't', [21] = 'y', [22] = 'u', [23] = 'i',
 	[24] = 'o', [25] = 'p', [30] = 'a', [31] = 's', [32] = 'd', [33] = 'f', [34] = 'g', [35] = 'h', [36] = 'j', [37] = 'k',
 	[38] = 'l', [44] = 'z', [45] = 'x', [46] = 'c', [47] = 'v', [48] = 'b', [49] = 'n', [50] = 'm'}) do
