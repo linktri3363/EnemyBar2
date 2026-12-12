@@ -237,7 +237,10 @@ function Pdif:handleAction(ai)
         local ok, est = pcall(PM.estimate, pool.d, pool.cap0)
         if ok and est then
             pool.est = est
-            self:memLearn(t.id, weapon, pool.attack, PM.verdict(est))
+            local v = PM.verdict(est)
+            if v then self:memLearn(t.id, weapon, pool.attack, v) end
+        elseif not ok and self.debug then
+            say('estimate error: '..tostring(est), 123)
         end
         pool.since = 0
     end
@@ -287,6 +290,11 @@ function Pdif:buildLines(pool, remembered)
     end
     local est = pool.est
     if not est then return {head..C_DIM..'working...'..C_END} end
+    if est.failed then
+        -- More than 1 in 5 hits fit no single answer: Defense or Attack changed partway through.
+        return {head..C_CAP..'hits don\'t agree'..C_END..' '..C_DIM..('(%d of %d stray)'):format(est.outliers, est.n)..C_END,
+                C_DIM..'Defense likely changed mid-fight · //eb pdif reset'..C_END}
+    end
     local v = PM.verdict(est)
     local n = C_DIM..' (n='..est.n..')'..C_END
     if v == 'full' then
@@ -335,7 +343,7 @@ function Pdif:update(setup_mode)
         end
         local weapon = main_weapon_skill()
         pool = self.pools[pool_key(mob.id, weapon)]
-        if pool and pool.est then
+        if pool and pool.est and not pool.est.failed then
             self.last = {verdict = PM.verdict(pool.est), est = pool.est, attack = pool.attack, target = mob.id}
         else
             -- No live answer yet: use what we remember about this enemy, if anything.
@@ -426,10 +434,12 @@ function Pdif:handleCommand(args)
         local pool = mob and self.pools[pool_key(mob.id, main_weapon_skill())]
         if not pool then say('No hits recorded on your current target with this Attack/weapon/debuffs yet.') return end
         say(('Hits %d · crits %d · misses %d · base cap %.2f'):format(#pool.d, pool.crits, pool.misses, pool.cap0))
-        if pool.est then
+        if pool.est and pool.est.failed then
+            say(('No consistent fit: %d of %d hits stray (more than 1 in 5).'):format(pool.est.outliers, pool.est.n))
+        elseif pool.est then
             local e = pool.est
-            say(('Capped share %s · ratio %.2f · fitted cap %s'):format(pct(e.capped_fraction), e.cratio,
-                e.cap and ('%.2f'):format(e.cap) or 'not reached'))
+            say(('Capped share %s · ratio %.2f · fitted cap %s · stray hits ignored %d'):format(pct(e.capped_fraction), e.cratio,
+                e.cap and ('%.2f'):format(e.cap) or 'not reached', e.outliers or 0))
         end
     else
         for _, l in ipairs({
