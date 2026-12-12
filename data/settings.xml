@@ -263,6 +263,12 @@
                 <y>330</y>
             </pos>
         </focustarget_bar>
+        <gil_bar>
+            <pos>
+                <x>1803.6090087891</x>
+                <y>-1.5812253952026</y>
+            </pos>
+        </gil_bar>
         <limbus_bar>
             <pos>
                 <x>519.95668029785</x>
