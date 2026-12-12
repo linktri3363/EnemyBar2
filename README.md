@@ -363,6 +363,8 @@ clock runs while anyone in the alliance (or their pet) is engaged.
 //eb sb filter add <mob...> / clear / show     Only count matching mobs (substrings or Lua patterns)
 //eb sb box [off|10|25|50|75|100]              Dark box behind it (box alone steps through the values)
 //eb sb box autohide        Hide the box while there's no data
+//eb sb autohide [on|off|<1-10>]  Hide the meter after that many minutes with no new damage (on, 2 by default);
+                            it comes back as soon as anyone does damage
 //eb sb players <n> / width <n> / size <n>     Rows shown (1-18), bar width, font size
 //eb sb pets combine|owner|separate            One "Pets" row, credit the owner, or a row per pet
 //eb sb compactsc / fellow / allidps / resetfilters / oneperline [on|off]

@@ -1549,6 +1549,7 @@ local defaults = {
         hidden=false,                   -- true = keep parsing, don't draw
         numplayers=8,
         box=0, box_autohide=false,      -- dark box behind it: 0/10/25/50/75/100 (% opaque)
+        idle_hide=true, idle_minutes=2, -- hide after this many minutes (1-10) with no new damage
         pets='combine',                 -- 'combine', 'owner' or 'separate'
         compact_sc=false, fellow=true, alli_dps=true,
         reset_filters=true, one_per_line=false

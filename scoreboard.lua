@@ -39,6 +39,7 @@ local DEFAULT_CFG = {
     hidden = false,         -- true = keep parsing, don't draw
     numplayers = 8,
     box = 0, box_autohide = false,
+    idle_hide = true, idle_minutes = 2,   -- hide after this many minutes with no new damage
     pets = 'combine',       -- 'combine' (one "Pets" row), 'owner' (credit the owner), 'separate'
     compact_sc = false,
     fellow = true,
@@ -110,6 +111,7 @@ Scoreboard = {
     allies_at = -1,
     mob_names = {},         -- [mob id] = name (cleared on zone)
     last_tick = -1e9,
+    last_activity = os.clock(), -- last time any damage was recorded (idle auto-hide)
     last_draw = -1e9,
     rows = {},              -- display rows: {bg, fg, name, total, pct, dps}
     shown = false,
@@ -135,6 +137,7 @@ local function new_record(name)
 end
 
 function Scoreboard:record(mob, actor)
+    self.last_activity = now()
     local per_mob = self.db[mob]
     if not per_mob then per_mob = {}; self.db[mob] = per_mob end
     local r = per_mob[actor]
@@ -605,6 +608,15 @@ function Scoreboard:render(setup_mode)
     self:draw(header, lines, footer)
 end
 
+-- True once nothing has been recorded for idle_minutes (when idle auto-hide is on).
+-- The meter comes back on its own as soon as anyone does damage again.
+function Scoreboard:isIdle()
+    local cfg = self.cfg
+    if not cfg or not cfg.idle_hide then return false end
+    local minutes = math.max(1, math.min(10, tonumber(cfg.idle_minutes) or 2))
+    return now() - self.last_activity > minutes * 60
+end
+
 -- Called from EB2's main update loop (every frame)
 function Scoreboard:update(setup_mode)
     if not self.header then
@@ -626,7 +638,7 @@ function Scoreboard:update(setup_mode)
     end
 
     local info = windower.ffxi.get_info()
-    if not setup_mode and (self.cfg.hidden or not info or not info.logged_in
+    if not setup_mode and (self.cfg.hidden or not info or not info.logged_in or self:isIdle()
                            or (EnemyBar and EnemyBar.state and EnemyBar.state.in_cs)) then
         if self.shown then self:hide() end
         return
@@ -811,6 +823,7 @@ local HELP = {
     '  filter add <mob...> / clear / show   Only count matching mobs (substrings or Lua patterns)',
     '  box [off|10|25|50|75|100]     Dark box behind the meter (box alone steps through)',
     '  box autohide        Hide the box while there is no data',
+    '  autohide [on|off|<1-10>]      Hide the meter after that many minutes with no new damage (default on, 2)',
     '  players <n> / width <n> / size <n>  Rows shown, bar width, font size',
     '  pets combine|owner|separate   One "Pets" row, credit the owner, or a row per pet',
     '  compactsc / fellow / allidps / resetfilters / oneperline [on|off]',
@@ -832,13 +845,29 @@ function Scoreboard:handleCommand(args)
 
     if cmd == 'on' or cmd == 'off' then
         cfg.show = (cmd == 'on')
-        if cfg.show then self:refreshAllies() end
+        if cfg.show then self:refreshAllies(); self.last_activity = now() end
         save_and('Damage meter ' .. (cfg.show and 'on.' or 'off (not parsing).'))
     elseif cmd == 'show' or cmd == 'hide' or cmd == 'visible' then
         if cmd == 'visible' then cfg.hidden = not cfg.hidden else cfg.hidden = (cmd == 'hide') end
+        self.last_activity = now()   -- showing it counts as activity, so it doesn't vanish straight away
         save_and(cfg.hidden and 'Display hidden; still parsing.' or 'Display shown.')
+    elseif cmd == 'autohide' or cmd == 'idle' then
+        local v = args[2] and args[2]:lower()
+        local n = tonumber(v)
+        if n then
+            if n < 1 or n > 10 or n ~= math.floor(n) then say('Usage: //eb sb autohide [on|off|<1-10 minutes>]', 123) return end
+            cfg.idle_minutes, cfg.idle_hide = n, true
+        elseif v == nil or v == 'toggle' or v == 'on' or v == 'off' then
+            cfg.idle_hide = on_off(v, cfg.idle_hide)
+        else
+            say('Usage: //eb sb autohide [on|off|<1-10 minutes>]', 123) return
+        end
+        self.last_activity = now()
+        save_and('Idle auto-hide ' .. (cfg.idle_hide and ('on: hides after ' .. cfg.idle_minutes .. ' minute'
+            .. (cfg.idle_minutes == 1 and '' or 's') .. ' with no new damage.') or 'off.'))
     elseif cmd == 'reset' then
         self:reset()
+        self.last_activity = now()
         say('Reset.')
     elseif cmd == 'report' then
         local mode, target = args[2] and args[2]:lower(), args[3]
