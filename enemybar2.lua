@@ -1528,7 +1528,8 @@ local defaults = {
         font='Grammara', font_size=0,   -- 0 = match the Points line's font size
         show=true, separator='comma',   -- comma, period, space, none, or any character
         hide_key=true,                  -- Scroll Lock hides/shows it (as in giltracker)
-        masked=false                    -- amount hidden, coin only (click the coin to toggle)
+        masked=false,                   -- amount hidden, coin only (click the coin to toggle)
+        coin_right=false                -- set once older (coin-on-the-left) positions are converted
     },
     limbus_bar = {
         pos={x=150,y=500},

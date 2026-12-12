@@ -14,6 +14,7 @@
       * Reads gil from the game ~once a second and redraws only when it changes, instead of a packet
         watcher plus a 5-second refresh loop.
       * Hidden during cutscenes (EB2's cutscene state). The Scroll Lock hide key is kept, and optional.
+      * The coin sits to the right of the amount and is the anchor: the amount grows leftward.
       * Click the coin or the number to hide the amount (the coin stays as a placeholder); click the
         coin to show it again. Remembered across reloads, so streaming stays private.
 
@@ -43,13 +44,14 @@ Gil = {
     last_read = 0,
     hidden_by_key = false,
     pressed = false,        -- left button went down on the coin/number (click-to-hide)
+    text_w = 0,             -- measured width of the amount, in pixels
 }
 
 local function default_pos()
     local ws = windower.get_windower_settings and windower.get_windower_settings()
     local w = ws and ws.ui_x_res or 1920
     local h = ws and ws.ui_y_res or 1080
-    return {x = w - 220, y = h - 70}
+    return {x = w - 40, y = h - 70}      -- the coin's spot; the amount extends to its left
 end
 
 -- ---------------------------------------------------------------------------
@@ -77,7 +79,10 @@ end
 function Gil:initialize(cfg)
     self:destroyDisplay()
     if not cfg then return end
-    if not cfg.pos or not cfg.pos.x or cfg.pos.x < -5000 then cfg.pos = default_pos() end
+    self.placed_now = false
+    if not cfg.pos or not cfg.pos.x or cfg.pos.x < -5000 then
+        cfg.pos = default_pos(); cfg.coin_right = true; self.placed_now = true
+    end
     self.cfg = cfg
     self.x, self.y = cfg.pos.x, cfg.pos.y
     self.size = Gil.fontSize(cfg)
@@ -117,10 +122,35 @@ function Gil.format(amount, sep)
     return s
 end
 
+-- Width of the amount in pixels. Windower can only measure text after it has been drawn once,
+-- so until then (or if measuring fails) estimate from the character count.
+function Gil:measure()
+    local ok, w = pcall(self.text.extents, self.text)
+    if ok and type(w) == 'number' and w > 0 then return w, true end
+    local plain = (self.shown_value or ''):gsub('\\cs%(%d+,%d+,%d+%)', ''):gsub('\\cr', '')
+    return math.floor(#plain * self.size * 0.62 + 0.5), false
+end
+
+-- (x, y) is the coin's top-left. The amount is right-aligned to the coin's left, so the coin stays
+-- put while the amount grows leftward as digits are added.
 function Gil:place()
-    local isz = self:iconSize()
+    local w = self:measure()
+    self.text_w = w
     self.icon:pos(self.x, self.y)
-    self.text:pos(self.x + isz + ICON_GAP, self.y)
+    self.text:pos(self.x - ICON_GAP - w, self.y)
+end
+
+-- One-time move for positions saved when the coin was on the left (v2.7.0): put the coin where the
+-- amount used to end, so the whole display keeps the same footprint on screen.
+function Gil:migrateCoinRight()
+    if not self.cfg or self.cfg.coin_right then return end
+    local w, real = self:measure()
+    if not real then return end                       -- wait for a real measurement
+    self.cfg.coin_right = true
+    if self.cfg.pos and self.cfg.pos.x and self.cfg.pos.x > -5000 and not self.placed_now then
+        self:move(self.x + ICON_GAP + w, self.y)
+    end
+    if settings and settings.save then settings:save() end
 end
 
 function Gil:hide()
@@ -167,6 +197,7 @@ function Gil:update(setup_mode)
     self:place()
     self.icon:show()
     if self.cfg.masked and not setup_mode then self.text:hide() else self.text:show() end
+    if not setup_mode and not self.cfg.masked then self:migrateCoinRight() end
 end
 
 -- ---------------------------------------------------------------------------
@@ -250,6 +281,7 @@ function Gil:handleCommand(args)
         self:initialize(self.cfg)
         say('Font size: ' .. (self.cfg.font_size == 0 and ('match the Points line (' .. self.size .. ')') or self.cfg.font_size))
     elseif cmd == 'reset' or cmd == 'pos' then
+        self.cfg.coin_right = true
         self:move(default_pos().x, default_pos().y)
         settings:save()
         say('Moved back to the bottom-right corner.')

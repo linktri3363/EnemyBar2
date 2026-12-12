@@ -321,7 +321,7 @@ If you used the standalone TargetInfo addon, unload it (`//lua unload targetinfo
 
 ## Gil
 
-Shows your current gil next to a coin icon, in the same bold outlined text and size as the Points line. It starts in the bottom-right
+Shows your current gil with a coin icon to its right, in the same bold outlined text and size as the Points line. The coin stays put and the amount grows to the left as you gain digits. It starts in the bottom-right
 corner; drag it anywhere in `//eb setup` (grab the coin or the number), and its position is saved.
 
 **Click the coin or the number to hide the amount** (handy when streaming): the coin stays as a
