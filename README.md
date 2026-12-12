@@ -324,8 +324,12 @@ If you used the standalone TargetInfo addon, unload it (`//lua unload targetinfo
 Shows your current gil next to a coin icon, in EB2's bold outlined text. It starts in the bottom-right
 corner; drag it anywhere in `//eb setup` (grab the coin or the number), and its position is saved.
 
+**Click the coin or the number to hide the amount** (handy when streaming): the coin stays as a
+placeholder, and clicking it brings the amount back. This is remembered across reloads and relogs.
+
 ```
-//eb gil on / off            Show or hide it
+//eb gil on / off            Show or hide the whole display
+//eb gil hide / show         Hide just the amount (same as clicking), or show it again
 //eb gil sep <comma|period|space|none|character>   Thousands separator (default comma)
 //eb gil hidekey [on/off]    Scroll Lock hides and shows it, as in giltracker (on by default)
 //eb gil size <n>            Font size; 0 (the default) matches the target bar
@@ -333,7 +337,7 @@ corner; drag it anywhere in `//eb setup` (grab the coin or the number), and its 
 ```
 
 It hides during cutscenes and while logged out, and updates within a second when your gil changes.
-Settings (`gil_bar` in `data/settings.xml`): `pos`, `font`, `font_size`, `show`, `separator`, `hide_key`.
+Settings (`gil_bar` in `data/settings.xml`): `pos`, `font`, `font_size`, `show`, `separator`, `hide_key`, `masked`.
 
 **Coming from giltracker:** unload it (`//lua unload giltracker`) and remove it from `scripts/init.txt`.
 giltracker anchored its text to the bottom-right corner and left it draggable. Windower's drag handling
@@ -559,7 +563,7 @@ enemybar2/
 ## Version History
 
 ### v2.7 (Current)
-- Added the Gil module (from giltracker): gil with a coin icon, draggable in setup mode, hidden in cutscenes, optional Scroll Lock hide key. Fixes giltracker's display vanishing after a click.
+- Added the Gil module (from giltracker): gil with a coin icon, draggable in setup mode, click the coin to hide/show the amount (for streaming), hidden in cutscenes, optional Scroll Lock hide key. Fixes giltracker's display vanishing after a click.
 
 ### v2.6
 - Added the Points module: PointWatch's XP/merit/CP/EP readout with per-hour rates, Dynamis and Abyssea, plus a Sortie muffin (Gallimaufry) tracker with this run and best run. Passive only.

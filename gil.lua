@@ -14,8 +14,10 @@
       * Reads gil from the game ~once a second and redraws only when it changes, instead of a packet
         watcher plus a 5-second refresh loop.
       * Hidden during cutscenes (EB2's cutscene state). The Scroll Lock hide key is kept, and optional.
+      * Click the coin or the number to hide the amount (the coin stays as a placeholder); click the
+        coin to show it again. Remembered across reloads, so streaming stays private.
 
-    Commands: //eb gil [on|off|sep <comma|period|space|none|any char>|hidekey [on|off]|size <n>]
+    Commands: //eb gil [on|off|hide|show|sep <comma|period|space|none|any char>|hidekey [on|off]|size <n>|reset]
 ]]
 
 local texts = require('texts')
@@ -26,7 +28,7 @@ local SCROLL_LOCK = 70
 
 -- pos -9999 = place it at first load (bottom-right of the screen, like giltracker's default)
 local DEFAULT_CFG = {pos = {x = -9999, y = -9999}, font = 'Grammara', font_size = 0, show = true,
-                     separator = 'comma', hide_key = true}
+                     separator = 'comma', hide_key = true, masked = false}
 
 local STROKE = {width = 2, alpha = 180, red = 50, green = 50, blue = 50}
 local C_VALUE = '\\cs(255,252,240)'
@@ -40,6 +42,7 @@ Gil = {
     shown_value = nil,      -- last text drawn
     last_read = 0,
     hidden_by_key = false,
+    pressed = false,        -- left button went down on the coin/number (click-to-hide)
 }
 
 local function default_pos()
@@ -158,15 +161,39 @@ function Gil:update(setup_mode)
     end
     self:place()
     self.icon:show()
-    self.text:show()
+    if self.cfg.masked and not setup_mode then self.text:hide() else self.text:show() end
 end
 
 -- ---------------------------------------------------------------------------
 -- Dragging (EB2 setup mode)
 -- ---------------------------------------------------------------------------
 function Gil:hover(x, y)
-    if not self.text or not self.text:visible() then return false end
-    return self.text:hover(x, y) or (self.icon and self.icon:hover(x, y)) or false
+    if not self.icon or not self.icon:visible() then return false end
+    return self.icon:hover(x, y) or (self.text:visible() and self.text:hover(x, y)) or false
+end
+
+-- Click-to-hide, outside setup mode. Called for every mouse event; returns true to swallow it.
+-- type 1 = left button down, 2 = left button up. Both halves of a click on the gil are swallowed
+-- so the game doesn't also act on it (and never gets an "up" without its "down").
+function Gil:handleClick(type, x, y)
+    if type == 1 then
+        if self:hover(x, y) then self.pressed = true; return true end
+        self.pressed = false
+    elseif type == 2 and self.pressed then
+        self.pressed = false
+        if self:hover(x, y) then self:setMasked(not self.cfg.masked) end
+        return true
+    end
+    return false
+end
+
+function Gil:setMasked(on)
+    if not self.cfg then return end
+    self.cfg.masked = on and true or false
+    if settings and settings.save then settings:save() end
+    if self.text then
+        if self.cfg.masked then self.text:hide() elseif self.icon and self.icon:visible() then self.text:show() end
+    end
 end
 
 function Gil:move(x, y)
@@ -194,6 +221,10 @@ function Gil:handleCommand(args)
         self.cfg.show = (cmd == 'on'); self.hidden_by_key = false
         settings:save()
         say('Gil display ' .. (self.cfg.show and 'on' or 'off') .. '.')
+    elseif cmd == 'hide' or cmd == 'show' then
+        self:setMasked(cmd == 'hide')
+        say(self.cfg.masked and 'Amount hidden (coin only). Click the coin or //eb gil show to bring it back.'
+                             or 'Amount shown.')
     elseif cmd == 'sep' or cmd == 'separator' then
         local v = args[2]
         if not v then say('Usage: //eb gil sep comma|period|space|none|<character>') return end
@@ -220,7 +251,8 @@ function Gil:handleCommand(args)
     else
         for _, l in ipairs({
             'Gil (//eb gil):',
-            '  on / off            Show or hide your gil',
+            '  on / off            Show or hide the whole display',
+            '  hide / show         Hide just the amount, keeping the coin (or click the coin/number)',
             '  sep <comma|period|space|none|char>   Thousands separator',
             '  hidekey [on/off]    Scroll Lock hides/shows it (on by default)',
             '  size <n>            Font size (0 = match the target bar)',

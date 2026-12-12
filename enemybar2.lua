@@ -1332,6 +1332,9 @@ local drag_snap_key_down = false
 windower.register_event('mouse', function(type, x, y, delta, blocked)
     if blocked or not EnemyBar.bars then return end
 
+    -- Outside setup mode, a click on the gil coin/number hides or shows the amount (for streaming).
+    if not EnemyBar.state.setup and Gil and Gil:handleClick(type, x, y) then return true end
+
     if type == 0 then -- Mouse move
         if dragged then
             -- Anchor = whatever is being dragged: the first bar of a set, or the Limbus module
@@ -1524,7 +1527,8 @@ local defaults = {
         pos={x=-9999,y=-9999},          -- placed bottom-right on first load; drag in //eb setup
         font='Grammara', font_size=0,   -- 0 = match the target bar's font size
         show=true, separator='comma',   -- comma, period, space, none, or any character
-        hide_key=true                   -- Scroll Lock hides/shows it (as in giltracker)
+        hide_key=true,                  -- Scroll Lock hides/shows it (as in giltracker)
+        masked=false                    -- amount hidden, coin only (click the coin to toggle)
     },
     limbus_bar = {
         pos={x=150,y=500},
