@@ -524,11 +524,17 @@ function Points:buildSegments(zone)
         out[#out + 1] = seg('XP', C_VALUE .. commas(xp.current) .. '/' .. commas(xp.tnl) .. C_END .. xp_rate)
     end
     if cfg.show_merits and lp.known then
-        local merits = ('%.2f'):format(math.floor(lp.current / lp.tnm * 100) / 100 + lp.merits)
-        local col = lp.merits >= lp.max_merits and C_GOOD or C_VALUE
-        local s = seg('Merits', col .. merits .. C_END .. C_DIM .. '/' .. lp.max_merits .. C_END)
+        -- Full: '75/75' in green. Otherwise merits plus progress to the next one: '12.43/75'
+        local full = lp.merits >= lp.max_merits
+        local merits = full and tostring(lp.merits)
+            or ('%.2f'):format(math.floor(lp.current / lp.tnm * 100) / 100 + lp.merits)
+        local s = seg('Merits', (full and C_GOOD or C_VALUE) .. merits .. C_END .. C_DIM .. '/' .. lp.max_merits .. C_END)
         if xp.job_level >= 99 then s = s .. xp_rate end
         out[#out + 1] = s
+    end
+    if cfg.show_merits and not lp.known then
+        -- Not seen yet on this character: the game sends merits when you zone, then they're remembered
+        out[#out + 1] = seg('Merits', C_DIM .. '? (zone once)' .. C_END)
     end
     if cfg.show_cp then
         local jp = ('%.2f'):format(math.floor(cp.current / cp.tnjp * 100) / 100 + cp.jp)
