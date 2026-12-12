@@ -29,6 +29,15 @@
             <stack_padding>27</stack_padding>
             <width>600</width>
         </aggro_bar>
+        <config_ui>
+            <font>Consolas</font>
+            <font_size>10</font_size>
+            <pos>
+                <x>300</x>
+                <y>150</y>
+            </pos>
+        </config_ui>
+        <custom_keys>none</custom_keys>
         <debuff_details>
             <font>Grammara</font>
             <font_size>0</font_size>
@@ -81,6 +90,12 @@
             <show_target_icon>true</show_target_icon>
             <width>250</width>
         </focustarget_bar>
+        <general>
+            <alert_sounds>true</alert_sounds>
+            <alerts>true</alerts>
+            <auto_profiles>true</auto_profiles>
+            <kill_timer>true</kill_timer>
+        </general>
         <gil_bar>
             <coin_right>false</coin_right>
             <font>Grammara</font>
@@ -175,6 +190,8 @@
             <font>Arial</font>
             <font_size>10</font_size>
             <hidden>false</hidden>
+            <idle_hide>true</idle_hide>
+            <idle_minutes>2</idle_minutes>
             <numplayers>8</numplayers>
             <one_per_line>false</one_per_line>
             <pets>combine</pets>
@@ -317,6 +334,12 @@
                 <y>1.3812497854233</y>
             </pos>
         </points_bar>
+        <scoreboard_bar>
+            <pos>
+                <x>472.31097412109</x>
+                <y>780.34374237061</y>
+            </pos>
+        </scoreboard_bar>
         <subtarget_bar>
             <pos>
                 <x>535</x>
@@ -355,6 +378,12 @@
                 <y>100</y>
             </pos>
         </aggro_bar>
+        <config_ui>
+            <pos>
+                <x>400.75738525391</x>
+                <y>282.99374389648</y>
+            </pos>
+        </config_ui>
         <debuff_details>
             <pos>
                 <x>1515.3840332032</x>
