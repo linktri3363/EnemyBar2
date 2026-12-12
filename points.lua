@@ -537,7 +537,7 @@ function Points:buildSegments(zone)
         out[#out + 1] = seg('Merits', C_DIM .. '? (zone once)' .. C_END)
     end
     if cfg.show_cp then
-        local jp = ('%.2f'):format(math.floor(cp.current / cp.tnjp * 100) / 100 + cp.jp)
+        local jp = tostring(math.floor(cp.jp))   -- whole job points only
         out[#out + 1] = seg('JP', (cp.jp >= cp.max_jp and C_GOOD or C_VALUE) .. jp .. C_END .. rate_text(cp.registry))
     end
     if cfg.show_ep and ep.tnml and ep.tnml > 0 then
