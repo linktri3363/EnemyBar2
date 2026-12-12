@@ -494,21 +494,55 @@ function Scoreboard:hide()
     self.shown = false
 end
 
+-- Width of a text in pixels. Windower only measures text after it has been drawn once, so until
+-- then estimate it from the character count (bold digits are about 0.62 of the font size wide).
+local function text_width(t, str, size)
+    local ok, w = pcall(t.extents, t)
+    if ok and type(w) == 'number' and w > 0 then return w end
+    return math.floor(#(str or '') * size * 0.62 + 0.5)
+end
+
 -- Places and fills the display. lines = {{name, damage, total_damage, kind}}, header and footer strings.
+-- Columns: Total, Pct and DPS are right-aligned to their own column edge, and each column is as wide
+-- as its widest entry, measured, so large numbers can never run into the next column.
 function Scoreboard:draw(header, lines, footer)
     local cfg, fs = self.cfg, self.cfg.font_size
     local x, y, w = self.x, self.y, cfg.width
     local text_dy = math.floor((self.row_h - 2 - fs * 1.35) / 2)
-    -- Column x positions, measured from the bar's right edge
-    local dps_x   = x + w - math.floor(fs * 4.6)
-    local pct_x   = dps_x - math.floor(fs * 4.4)
-    local total_x = pct_x - math.floor(fs * 6.0)
+    local GAP = math.max(8, math.floor(fs * 0.9))
+
+    -- Fill the row texts first so the columns can be measured
+    local strs = {}
+    for i, row in ipairs(self.rows) do
+        local l = lines[i]
+        if l then
+            local s = {total = format_int(l[2]),
+                       pct = l[3] > 0 and ('%.1f%%'):format(100 * l[2] / l[3]) or '0%',
+                       dps = tostring(l[5] or '')}
+            strs[i] = s
+            row.total:text(s.total); row.pct:text(s.pct); row.dps:text(s.dps)
+        end
+    end
+    local col_w = {}
+    for _, k in ipairs({'total', 'pct', 'dps'}) do
+        local lw = text_width(self.labels[k], k == 'total' and 'Total' or (k == 'pct' and 'Pct' or 'DPS'), fs * 0.8)
+        col_w[k] = lw
+        for i, s in pairs(strs) do col_w[k] = math.max(col_w[k], text_width(self.rows[i][k], s[k], fs)) end
+    end
+    -- Right edges, from the bar's right end leftward
+    local right = {dps = x + w - 4}
+    right.pct = right.dps - col_w.dps - GAP
+    right.total = right.pct - col_w.pct - GAP
+    local names_end = right.total - col_w.total - GAP     -- names must stop before here
+    local function place(t, str, r, ty, size) t:pos(r - text_width(t, str, size), ty) end
 
     self.header:text(header)
     self.header:pos(x, y)
     self.header:show()
     local label_y = y + math.floor(fs * 1.6 + 0.5)
-    self.labels.total:pos(total_x, label_y); self.labels.pct:pos(pct_x, label_y); self.labels.dps:pos(dps_x, label_y)
+    place(self.labels.total, 'Total', right.total, label_y, fs * 0.8)
+    place(self.labels.pct, 'Pct', right.pct, label_y, fs * 0.8)
+    place(self.labels.dps, 'DPS', right.dps, label_y, fs * 0.8)
     for _, l in pairs(self.labels) do if #lines > 0 then l:show() else l:hide() end end
 
     local top = lines[1] and lines[1][2] or 0
@@ -523,10 +557,21 @@ function Scoreboard:draw(header, lines, footer)
             row.fg:size(math.max(1, math.floor(w * frac + 0.5)), self.row_h - 2)
             row.fg:pos(x, ry)
             if frac > 0 then row.fg:show() else row.fg:hide() end
-            row.name:text(l[1]);                      row.name:pos(x + 4, ry + text_dy)
-            row.total:text(format_int(l[2]));         row.total:pos(total_x, ry + text_dy)
-            row.pct:text(l[3] > 0 and ('%.1f%%'):format(100 * l[2] / l[3]) or '0%'); row.pct:pos(pct_x, ry + text_dy)
-            row.dps:text(l[5]);                       row.dps:pos(dps_x, ry + text_dy)
+            -- Name: shortened with ~ if it would reach the Total column
+            local name = l[1]
+            local room = names_end - (x + 4)
+            -- (estimated from the length, not measured: a measured width would shrink once shortened
+            -- and let the full name flicker back)
+            if #name * fs * 0.7 > room and #name > 4 then
+                local fit = math.max(4, math.floor(room / (fs * 0.7)))
+                if fit < #name then name = name:sub(1, fit - 1) .. '~' end
+            end
+            if row.name_str ~= name then row.name:text(name); row.name_str = name end
+            row.name:pos(x + 4, ry + text_dy)
+            local s = strs[i]
+            place(row.total, s.total, right.total, ry + text_dy, fs)
+            place(row.pct, s.pct, right.pct, ry + text_dy, fs)
+            place(row.dps, s.dps, right.dps, ry + text_dy, fs)
             row.name:show(); row.total:show(); row.pct:show(); row.dps:show()
             ry = ry + self.row_h
         else
