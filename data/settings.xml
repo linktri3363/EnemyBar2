@@ -81,6 +81,18 @@
             <show_target_icon>true</show_target_icon>
             <width>250</width>
         </focustarget_bar>
+        <gil_bar>
+            <font>Grammara</font>
+            <font_size>0</font_size>
+            <hide_key>true</hide_key>
+            <masked>false</masked>
+            <pos>
+                <x>-9999</x>
+                <y>-9999</y>
+            </pos>
+            <separator>comma</separator>
+            <show>true</show>
+        </gil_bar>
         <limbus_bar>
             <font>Grammara</font>
             <font_size>8</font_size>
@@ -334,6 +346,12 @@
                 <y>220</y>
             </pos>
         </focustarget_bar>
+        <gil_bar>
+            <pos>
+                <x>1803.6090087891</x>
+                <y>-1.5812253952026</y>
+            </pos>
+        </gil_bar>
         <limbus_bar>
             <pos>
                 <x>510.72700500488</x>
@@ -342,8 +360,8 @@
         </limbus_bar>
         <pdif_bar>
             <pos>
-                <x>657.02185058594</x>
-                <y>272.60624694824</y>
+                <x>465.505859375</x>
+                <y>912.97499084472</y>
             </pos>
         </pdif_bar>
         <pet_bar>
