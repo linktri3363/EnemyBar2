@@ -71,6 +71,37 @@ end
 local OUT_EPS, OUT_RANGE = 0.03, 8
 M.OUT_EPS = OUT_EPS
 
+local C_MIN, C_TRUST = 0.5, 0.6   -- lowest ratio searched / lowest ratio believed
+
+-- Did the recent hits shift away from the older ones? (Defense changed without EB2 seeing it:
+-- a GEO bubble, a mob buff, Defense Down from someone EB2 doesn't track.)
+-- Mann-Whitney rank test of the last `recent` hits against everything before them. Returns true
+-- with the z score when the difference is far beyond chance (|z| >= limit, ~1 in 2,000).
+function M.shifted(damages, recent, limit)
+    local n = #damages
+    recent, limit = recent or 15, limit or 3.5
+    local older = n - recent
+    if older < recent then return false, 0 end
+    local all = {}
+    for i = 1, n do all[i] = {v = damages[i], new = i > older} end
+    table.sort(all, function(a, b) return a.v < b.v end)
+    -- average ranks for ties
+    local rank_sum, i = 0, 1
+    while i <= n do
+        local j = i
+        while j < n and all[j + 1].v == all[i].v do j = j + 1 end
+        local r = (i + j) / 2
+        for k = i, j do if all[k].new then rank_sum = rank_sum + r end end
+        i = j + 1
+    end
+    local u = rank_sum - recent * (recent + 1) / 2
+    local mu = recent * older / 2
+    local sd = math.sqrt(recent * older * (n + 1) / 12)
+    if sd <= 0 then return false, 0 end
+    local z = (u - mu) / sd
+    return math.abs(z) >= limit, z
+end
+
 -- Sum of log-density of x[i]/B under (c, K); hits outside the model fall back to the outlier floor.
 -- Also returns how many hits only the floor explained.
 local function loglik(xs, n, B, c, K, L, U, s)
@@ -161,20 +192,24 @@ function M.estimate(damages, cap0)
     local coarseK = {false}
     for k = cap0, cap0 * 1.5 + 1e-9, 0.1 do coarseK[#coarseK + 1] = k end
     local best = {ll = -huge}
-    -- cRatio from 0.3: hard targets (high Defense, or well above your level) sit below 1.0, and the
-    -- old 1.0 floor left them with no possible fit at all.
-    search(damages, n, tmin, tmax, 0.3, 5.6, 0.1, coarseK, 12, best)
+    -- cRatio from 0.5: hard targets (high Defense, or well above your level) sit below 1.0. Coarse
+    -- pass in 0.2 steps, then a fine pass around the best one (about 3x faster than 0.1 steps).
+    search(damages, n, tmin, tmax, C_MIN, 5.6, 0.2, coarseK, 10, best)
     if not best.c then return nil end
 
     -- Refine around the best coarse fit.
     local fineK = {false}
     local kc = best.K or cap0
     for k = math.max(cap0, kc - 0.1), math.min(cap0 * 1.5, kc + 0.1) + 1e-9, 0.025 do fineK[#fineK + 1] = k end
-    search(damages, n, tmin, tmax, math.max(0.3, best.c - 0.1), best.c + 0.1, 0.02, fineK, 16, best)
+    search(damages, n, tmin, tmax, math.max(C_MIN, best.c - 0.2), best.c + 0.2, 0.02, fineK, 14, best)
 
     -- Too many hits that fit nothing: the group is mixed (Defense changed partway) - no honest answer.
     local outliers = best.out or 0
     if outliers > n * 0.2 then return {n = n, failed = true, outliers = outliers} end
+    -- Below ~0.6 the model allows so wide a spread of damage that almost any mix of hits "fits"
+    -- (two unrelated groups of hits came back as ratio 0.50). Real melee ratios that low are very
+    -- rare, so treat it as "hits don't agree" rather than report a number we can't trust.
+    if best.c < C_TRUST then return {n = n, failed = true, outliers = outliers, low = true} end
 
     local frac = M.capped_fraction(best.c, best.K)
     return {

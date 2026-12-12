@@ -12,8 +12,11 @@
 
     How: every attack round, the FIRST swing (always the main hand) is recorded if it's a normal,
     non-crit hit. Your Attack comes from the game itself (packet 0x061). Hits are grouped by target,
-    by the Defense-lowering debuffs on it (Dia, Defense Down, Box Step) and by your Attack and weapon,
-    so a debuff landing or a buff wearing off starts a fresh group instead of muddying the old one.
+    by the Defense-lowering debuffs on it (Dia, Defense Down, Box Step), by weapon type, and by Attack:
+    a hit joins the group whose Attack is within 2% of yours, so small buff changes keep adding up
+    while a roll or a big buff gets its own group (and goes back to the old one when it wears off).
+    Defense changes EB2 can't see (a GEO bubble, a mob buff) are caught by checking whether the latest
+    15 hits have shifted from the older ones; if so the older hits are dropped.
     The math (pdif_math.lua) fits BG-Wiki's melee pDIF model to the hits.
 
     Commands: //eb pdif [on|off|reset|samples <n>|status|debug]
@@ -37,6 +40,10 @@ local C_END   = '\\cr'
 local MAX_SAMPLES = 80     -- rolling window per group
 local MAX_POOLS = 40       -- groups kept (oldest dropped)
 local REESTIMATE_EVERY = 3 -- new hits between re-estimates
+local ATTACK_BAND = 0.02   -- hits within 2% of a group's Attack join that group
+local SHIFT_RECENT = 15    -- hits compared against the older ones for an unseen Defense change
+local SHIFT_LIMIT = 3.8    -- how far beyond chance (z) counts as a change: ~1 false alarm per 200 long fights
+local FULL_ON, FULL_OFF = 0.90, 0.80   -- "fully capped" turns on at 90% capped, off below 80%
 
 Pdif = {
     text = nil, cfg = nil, x = 0, y = 0,
@@ -175,10 +182,34 @@ local function main_weapon_skill()
     return r and r.skill or 0
 end
 
-local function pool_key(target_id, weapon)
+-- Group for this target/debuffs/weapon whose Attack is within 2% of `attack` (the nearest one),
+-- or the key a new group would get.
+local function pool_key(target_id, weapon, attack)
+    attack = attack or Pdif.attack
     local sig = (Debuffs and Debuffs.defenseSignature) and Debuffs:defenseSignature(target_id) or ''
-    return target_id..'|'..sig..'|'..Pdif.attack..'|'..weapon
+    local base = target_id..'|'..sig..'|'..weapon..'|'
+    local best, bestd
+    for key, p in pairs(Pdif.pools) do
+        if key:sub(1, #base) == base and p.attack > 0 then
+            local d = math.abs(attack - p.attack) / p.attack
+            if d <= ATTACK_BAND and (not bestd or d < bestd) then best, bestd = key, d end
+        end
+    end
+    return best or (base..attack)
 end
+Pdif.pool_key = pool_key
+
+-- Verdict with hysteresis: once a group is fully capped it stays so until fewer than 80% of hits
+-- are capped, so GearSwap isn't flipped between sets by a hit or two.
+local function pool_verdict(pool)
+    local est = pool and pool.est
+    if not est or est.failed then return nil end
+    local v = PM.verdict(est)
+    if pool.full and v ~= 'full' and est.capped_fraction >= FULL_OFF then v = 'full' end
+    pool.full = (v == 'full')
+    return v
+end
+Pdif.pool_verdict = pool_verdict
 
 local function get_pool(key, weapon)
     local p = Pdif.pools[key]
@@ -209,9 +240,19 @@ function Pdif:handlePacket(id, data)
     end
 end
 
+-- After a reload mid-fight no 0x061 has arrived yet: read the last one the game already got.
+function Pdif:readLastAttack()
+    if self.attack > 0 then return end
+    local ok, last = pcall(function() return windower.packets and windower.packets.last_incoming(0x061) end)
+    if ok and last then self:handlePacket(0x061, last) end
+end
+
 -- ai = windower.packets.parse_action(data) for 0x028
 function Pdif:handleAction(ai)
-    if not ai or ai.category ~= 1 or self.attack <= 0 then return end
+    if not ai or ai.category ~= 1 then return end
+    if self.attack <= 0 then self:readLastAttack() end
+    if self.attack <= 0 then self.waiting_attack = true; return end
+    self.waiting_attack = false
     local me = windower.ffxi.get_player()
     if not me or ai.actor_id ~= me.id then return end
     local t = ai.targets and ai.targets[1]
@@ -233,11 +274,22 @@ function Pdif:handleAction(ai)
         pool.misses = pool.misses + 1
     end
     local need = self.cfg and self.cfg.min_samples or DEFAULT_CFG.min_samples
+    -- Unseen Defense change: the latest hits moved away from the older ones. Keep only the latest.
+    if pool.since >= REESTIMATE_EVERY and #pool.d >= 2 * SHIFT_RECENT then
+        local moved, z = PM.shifted(pool.d, SHIFT_RECENT, SHIFT_LIMIT)
+        if moved then
+            local keep = {}
+            for i = #pool.d - SHIFT_RECENT + 1, #pool.d do keep[#keep + 1] = pool.d[i] end
+            pool.dropped = (pool.dropped or 0) + (#pool.d - #keep)
+            pool.d, pool.est, pool.full, pool.shift_at = keep, nil, false, os.clock()
+            if self.debug then say(('Defense changed (z %.1f): kept the last %d hits'):format(z, #keep), 8) end
+        end
+    end
     if #pool.d >= need and (pool.since >= REESTIMATE_EVERY or not pool.est) then
         local ok, est = pcall(PM.estimate, pool.d, pool.cap0)
         if ok and est then
             pool.est = est
-            local v = PM.verdict(est)
+            local v = pool_verdict(pool)
             if v then self:memLearn(t.id, weapon, pool.attack, v) end
         elseif not ok and self.debug then
             say('estimate error: '..tostring(est), 123)
@@ -277,9 +329,15 @@ local function pct(f) return math.floor(f * 100 + 0.5)..'%' end
 function Pdif:buildLines(pool, remembered)
     local need = self.cfg.min_samples or DEFAULT_CFG.min_samples
     local head = C_LABEL..'pDIF'..C_END..' '
+    if (not pool or #pool.d == 0) and self.attack <= 0 and not remembered then
+        return {head..C_DIM..'waiting for your Attack (swap gear or use a WS)'..C_END}
+    end
     if not pool or #pool.d < need then
         local n = pool and #pool.d or 0
         local count = C_DIM..('hits %d/%d'):format(n, need)..C_END
+        if pool and pool.shift_at and os.clock() - pool.shift_at < 60 then
+            return {head..C_CAP..'Defense changed'..C_END..' '..C_DIM..('- recounting %d/%d'):format(n, need)..C_END}
+        end
         if remembered == 'full' then
             return {head..C_CAP..'FULLY CAPPED'..C_END..' '..C_DIM..'(remembered)'..C_END..'  '..count,
                     C_DIM..'More Attack: no gain · PDL: adds damage'..C_END}
@@ -291,11 +349,14 @@ function Pdif:buildLines(pool, remembered)
     local est = pool.est
     if not est then return {head..C_DIM..'working...'..C_END} end
     if est.failed then
-        -- More than 1 in 5 hits fit no single answer: Defense or Attack changed partway through.
-        return {head..C_CAP..'hits don\'t agree'..C_END..' '..C_DIM..('(%d of %d stray)'):format(est.outliers, est.n)..C_END,
+        -- More than 1 in 5 hits fit no single answer (or only an implausibly low ratio fits):
+        -- Defense or Attack changed partway through.
+        local why = est.low and '(no believable fit)' or ('(%d of %d stray)'):format(est.outliers, est.n)
+        return {head..C_CAP..'hits don\'t agree'..C_END..' '..C_DIM..why..C_END,
                 C_DIM..'Defense likely changed mid-fight · //eb pdif reset'..C_END}
     end
-    local v = PM.verdict(est)
+    -- pool.full carries the hysteresis (set by pool_verdict); the demo pool has none
+    local v = pool.full and 'full' or PM.verdict(est)
     local n = C_DIM..' (n='..est.n..')'..C_END
     if v == 'full' then
         return {head..C_CAP..'FULLY CAPPED'..C_END..' '..C_DIM..pct(est.capped_fraction)..' of hits at cap'..C_END..n,
@@ -342,9 +403,10 @@ function Pdif:update(setup_mode)
             return
         end
         local weapon = main_weapon_skill()
+        if self.attack <= 0 then self:readLastAttack() end
         pool = self.pools[pool_key(mob.id, weapon)]
         if pool and pool.est and not pool.est.failed then
-            self.last = {verdict = PM.verdict(pool.est), est = pool.est, attack = pool.attack, target = mob.id}
+            self.last = {verdict = pool_verdict(pool), est = pool.est, attack = pool.attack, target = mob.id}
         else
             -- No live answer yet: use what we remember about this enemy, if anything.
             local v = self:memLookup(mob.id, mob.name, weapon, self.attack)
@@ -433,9 +495,11 @@ function Pdif:handleCommand(args)
         local mob = windower.ffxi.get_mob_by_target('t')
         local pool = mob and self.pools[pool_key(mob.id, main_weapon_skill())]
         if not pool then say('No hits recorded on your current target with this Attack/weapon/debuffs yet.') return end
-        say(('Hits %d · crits %d · misses %d · base cap %.2f'):format(#pool.d, pool.crits, pool.misses, pool.cap0))
+        say(('Hits %d · crits %d · misses %d · base cap %.2f · group Attack %d'):format(#pool.d, pool.crits, pool.misses, pool.cap0, pool.attack))
+        if pool.dropped then say(('Defense changed mid-fight: %d older hits dropped.'):format(pool.dropped)) end
         if pool.est and pool.est.failed then
-            say(('No consistent fit: %d of %d hits stray (more than 1 in 5).'):format(pool.est.outliers, pool.est.n))
+            say(pool.est.low and 'No believable fit: only an attack/defense ratio below 0.6 matches these hits.'
+                or ('No consistent fit: %d of %d hits stray (more than 1 in 5).'):format(pool.est.outliers, pool.est.n))
         elseif pool.est then
             local e = pool.est
             say(('Capped share %s · ratio %.2f · fitted cap %s · stray hits ignored %d'):format(pct(e.capped_fraction), e.cratio,
