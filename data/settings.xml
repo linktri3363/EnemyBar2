@@ -121,6 +121,29 @@
             <show>true</show>
             <width>250</width>
         </pet_bar>
+        <points_bar>
+            <font>Grammara</font>
+            <font_size>0</font_size>
+            <layout>line</layout>
+            <muffin_msg>7238</muffin_msg>
+            <muffin_record>0</muffin_record>
+            <muffin_run>0</muffin_run>
+            <muffin_run_start>0</muffin_run_start>
+            <muffin_total>0</muffin_total>
+            <muffins>sortie</muffins>
+            <placed_v261>true</placed_v261>
+            <pos>
+                <x>500</x>
+                <y>50</y>
+            </pos>
+            <show>true</show>
+            <show_accolades>false</show_accolades>
+            <show_cp>true</show_cp>
+            <show_ep>true</show_ep>
+            <show_merits>true</show_merits>
+            <show_sparks>false</show_sparks>
+            <show_xp>true</show_xp>
+        </points_bar>
         <profile_settings>
             <auto_switch>true</auto_switch>
             <current_profile>auto</current_profile>
@@ -229,12 +252,21 @@
                 <y>51.818771362305</y>
             </pos>
         </limbus_bar>
+        <pdif_bar>
+            <pos>
+                <x>657.02185058594</x>
+                <y>272.60624694824</y>
+            </pos>
+        </pdif_bar>
         <pet_bar>
             <pos>
                 <x>868.439453125</x>
                 <y>923.66876220703</y>
             </pos>
         </pet_bar>
+        <points_bar>
+            <muffin_total>1814671</muffin_total>
+        </points_bar>
         <subtarget_bar>
             <pos>
                 <x>535</x>
@@ -310,6 +342,14 @@
                 <y>917.51879882812</y>
             </pos>
         </pet_bar>
+        <points_bar>
+            <font_size>9</font_size>
+            <muffin_total>1814671</muffin_total>
+            <pos>
+                <x>26.632446289062</x>
+                <y>1.3812497854233</y>
+            </pos>
+        </points_bar>
         <subtarget_bar>
             <pos>
                 <x>920</x>
