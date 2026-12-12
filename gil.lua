@@ -122,22 +122,24 @@ function Gil.format(amount, sep)
     return s
 end
 
--- Width of the amount in pixels. Windower can only measure text after it has been drawn once,
--- so until then (or if measuring fails) estimate from the character count.
+-- Width and height of the amount in pixels. Windower can only measure text after it has been drawn
+-- once, so until then (or if measuring fails) estimate from the character count and font size.
 function Gil:measure()
-    local ok, w = pcall(self.text.extents, self.text)
-    if ok and type(w) == 'number' and w > 0 then return w, true end
+    local ok, w, h = pcall(self.text.extents, self.text)
+    if ok and type(w) == 'number' and w > 0 then
+        return w, true, (type(h) == 'number' and h > 0) and h or math.floor(self.size * 1.9 + 0.5)
+    end
     local plain = (self.shown_value or ''):gsub('\\cs%(%d+,%d+,%d+%)', ''):gsub('\\cr', '')
-    return math.floor(#plain * self.size * 0.62 + 0.5), false
+    return math.floor(#plain * self.size * 0.62 + 0.5), false, math.floor(self.size * 1.9 + 0.5)
 end
 
 -- (x, y) is the coin's top-left. The amount is right-aligned to the coin's left, so the coin stays
--- put while the amount grows leftward as digits are added.
+-- put while the amount grows leftward as digits are added, and centred on the coin vertically.
 function Gil:place()
-    local w = self:measure()
+    local w, _, h = self:measure()
     self.text_w = w
     self.icon:pos(self.x, self.y)
-    self.text:pos(self.x - ICON_GAP - w, self.y)
+    self.text:pos(self.x - ICON_GAP - w, self.y + math.floor((self:iconSize() - h) / 2 + 0.5))
 end
 
 -- One-time move for positions saved when the coin was on the left (v2.7.0): put the coin where the
