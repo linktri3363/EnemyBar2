@@ -825,6 +825,8 @@ function EnemyBar:handleCommand(c, ...)
             Limbus:handleCommand(args)
         elseif c == 'config' or c == 'ui' or c == 'settings' or c == 'menu' then
             ConfigUI:toggle()
+        elseif c == 'button' then
+            ConfigUI:buttonCommand(args)
         elseif c == 'gil' or c == 'giltracker' then
             Gil:handleCommand(args)
         elseif c == 'sb' or c == 'scoreboard' then
@@ -1024,6 +1026,7 @@ function EnemyBar:showHelp()
         '15. gil [on/off/sep/hidekey/size/reset] - Your gil with a coin icon (replaces giltracker)',
         '16. sb/scoreboard [help] - Alliance damage meter with DPS, stats and chat reports (replaces Scoreboard)',
         '17. config (or ui) - Settings window for every component',
+        '18. button [lock/unlock/reset] - Show/hide the EB2 button (opens the settings); lock or move it back',
         '',
         'NEW in v2.3 - v2.9:',
         '• Scoreboard damage meter (formerly the Scoreboard addon)',
@@ -1327,6 +1330,7 @@ windower.register_event('addon command', function(...)
 end)
 
 windower.register_event('logout', function()
+    if ConfigUI then ConfigUI:close(); ConfigUI:hideButton() end
     EnemyBar.player_id = nil    
     EnemyBar.state = {setup = false, focustarget = nil, in_cs = false, last_update = 0, last_claim_scan = 0, cleanup_counter = 0}      
 end)
@@ -1337,6 +1341,7 @@ windower.register_event('login', function()
     end
     EnemyBar.state = {setup = false, focustarget = nil, in_cs = false, last_update = 0, last_claim_scan = 0, cleanup_counter = 0}
     EnemyBar:cachePartyMembers()
+    if ConfigUI then ConfigUI:buildButton() end
     
     -- Auto-apply profile after login with delay
     coroutine.wrap(function()
@@ -1363,8 +1368,8 @@ local drag_snap_key_down = false
 windower.register_event('mouse', function(type, x, y, delta, blocked)
     if blocked or not EnemyBar.bars then return end
 
-    -- The settings window (//eb config) gets the mouse first, in and out of setup mode
-    if ConfigUI and ConfigUI:isOpen() and ConfigUI:mouse(type, x, y, delta) then return true end
+    -- The EB2 button and settings window (//eb config) get the mouse first, in and out of setup mode
+    if ConfigUI and ConfigUI:mouse(type, x, y, delta) then return true end
 
     -- Outside setup mode, a click on the gil coin/number hides or shows the amount (for streaming).
     if not EnemyBar.state.setup and Gil and Gil:handleClick(type, x, y) then return true end
@@ -1579,7 +1584,9 @@ local defaults = {
         reset_filters=true, one_per_line=false
     },
     config_ui = {
-        pos={x=300,y=150}, font='Consolas', font_size=10   -- //eb config window
+        pos={x=300,y=150}, font='Consolas', font_size=10,  -- //eb config window
+        button={x=-9999,y=-9999},       -- EB2 button; placed next to Hub's button on first load
+        show_button=true, button_locked=false
     },
     general = {
         auto_profiles=true,             -- job profiles switch on job change
@@ -1631,6 +1638,9 @@ ConfigUI.ctx = {
 }
 
 EnemyBar:cachePartyMembers()
+
+-- The EB2 button (also rebuilt with the bars; built here too in case that callback runs later)
+ConfigUI:buildButton()
 
 -- Welcome message
 windower.add_to_chat(207, 'EnemyBar Enhanced v2.9 loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif), Points (//eb pw), Gil (//eb gil) and Scoreboard (//eb sb) included.')

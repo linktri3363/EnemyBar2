@@ -55,7 +55,10 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
 
 ## Settings window
 
-Type `//eb config` (or `//eb ui`) to open a window with every component's settings. Components are
+Click the **EB2** button (or type `//eb config` / `//eb ui`) to open a window with every component's
+settings. The button looks just like Hub's button and starts right beside it, above the compass. Drag it
+to move it, click it to open or close the settings. `//eb button` hides or shows it, `//eb button lock`
+stops it from being dragged (a click still opens the settings), and `//eb button reset` puts it back. Components are
 listed down the left; click one to see its settings on the right.
 
 - **On/off:** click it, or click its name
@@ -619,7 +622,7 @@ enemybar2/
 ## Version History
 
 ### v2.9 (Current)
-- Added the settings window (`//eb config`): every component's settings in one MacroBuilder-style window, built on the shared LinkUI toolkit. Changes apply immediately and are saved.
+- Added the settings window (`//eb config`, or the Hub-style **EB2** button): every component's settings in one MacroBuilder-style window, built on the shared LinkUI toolkit. Changes apply immediately and are saved.
 - Settings you change in the window are yours: job profiles no longer override them.
 - Job-profile switching, the kill timer and alert toggles are remembered between sessions.
 

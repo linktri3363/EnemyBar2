@@ -9,6 +9,9 @@
 --
 -- Anything changed here is remembered as "yours" (settings.custom_keys), and job profiles skip it
 -- from then on. "Let profiles set everything again" on the General tab forgets that list.
+--
+-- The "EB2" button (same shape, size and font as Hub's button) opens and closes the window:
+-- drag it to move it (unless locked), click it to open. //eb button, //eb button lock|unlock|reset.
 --------------------------------------------------------------------------------------------------
 local ui = require('linkui')
 
@@ -31,6 +34,8 @@ local HELP_H = 34
 
 local C = ui.palette({on = {255, 52, 96, 64}, off = {255, 46, 50, 60}})
 local WHITE, DIM, GOLD, GREEN = ui.WHITE, ui.DIM, ui.GOLD, ui.GREEN
+
+local function cfg() return settings.config_ui end
 
 local FONTS = {'Arial', 'Grammara', 'Consolas', 'Tahoma', 'Verdana', 'Trebuchet MS', 'Segoe UI'}
 
@@ -79,6 +84,14 @@ local TABS = {
         {t = 'action', label = 'Setup mode (drag things)', get = function() return ConfigUI.ctx.eb.state.setup end,
          set = function(v) ConfigUI.ctx.eb.state.setup = v end, apply = 'live',
          help = 'Shows sample bars so you can drag every bar and module where you want it. Click again to finish.'},
+        {t = 'bool', label = 'Show the EB2 button', mark = false,
+         get = function() return cfg().show_button ~= false end,
+         set = function(v) cfg().show_button = v; ConfigUI:buildButton() end, apply = 'live',
+         help = 'The small EB2 button that opens this window. //eb config still works without it.'},
+        {t = 'bool', label = 'Lock the EB2 button', mark = false,
+         get = function() return cfg().button_locked == true end,
+         set = function(v) cfg().button_locked = v; ConfigUI:buildButton() end, apply = 'live',
+         help = 'Stop the EB2 button from being dragged. Clicking it still opens this window.'},
         {t = 'bool', label = 'Switch profiles on job change', key = 'general.auto_profiles',
          get = function() return ConfigUI.ctx.profiles().auto_switch end,
          set = function(v) ConfigUI.ctx.profiles().auto_switch = v; settings.general.auto_profiles = v end, apply = 'live',
@@ -218,8 +231,6 @@ local state = {tab = 1, hover_row = nil, msg = nil, msg_until = 0}
 ConfigUI.state = state
 -- Set by enemybar2.lua: eb = EnemyBar, profiles() = ProfileManager, apply_tracking()
 ConfigUI.ctx = {eb = nil, profiles = function() return {} end, apply_tracking = function() end}
-
-local function cfg() return settings.config_ui end
 
 local render, build
 
@@ -506,15 +517,99 @@ end
 
 function ConfigUI:toggle() if self.open_ then self:close() else self:open() end end
 
--- After EnemyBar:initializeBars(): recreate the window so it draws over the new bars.
+-- After EnemyBar:initializeBars(): recreate the button and window so they draw over the new bars.
 function ConfigUI:rebuild()
+    self:buildButton()
     if not self.open_ then return end
     build()
     render()
 end
 
--- Feed Windower mouse events here first. Returns true when the window used the event.
+--------------------------------------------------------------------------------------------------
+-- The "EB2" button: the same shape, size, colors and font as Hub's "Hub" button.
+-- Drag it to move it (unless locked); a click (less than 3 pixels of movement) opens the window.
+--------------------------------------------------------------------------------------------------
+local BW, BH = 40, 20
+local press_pos
+local button
+button = ui.window{
+    pos = function() return cfg().button end,
+    width = BW, height = BH,
+    font = function() return 'Consolas', 10 end,
+    title_h = BH,
+    render = function()
+        local b = button:get('b')
+        if b then button:set_color(b, ConfigUI.button_hover and C.hover or C.bar) end
+    end,
+    on_moved = function()
+        local p = cfg().button
+        if press_pos and math.abs(p.x - press_pos.x) < 3 and math.abs(p.y - press_pos.y) < 3 then
+            p.x, p.y = press_pos.x, press_pos.y   -- a click, not a drag
+            button:place()
+            ConfigUI:toggle()
+        else
+            settings:save()
+        end
+    end,
+}
+ConfigUI.button = button
+
+-- Starting spot: just right of Hub's default button (bottom-left, above the compass), so the two
+-- sit side by side.
+function ConfigUI.default_button_pos()
+    local ws = windower.get_windower_settings and windower.get_windower_settings() or {}
+    return {x = 154, y = math.max(100, (ws.ui_y_res or 1080) - 340)}
+end
+
+function ConfigUI:buildButton()
+    button:clear()
+    local c = settings and settings.config_ui
+    if not c then return end
+    if not c.button or not c.button.x or c.button.x < -5000 then c.button = ConfigUI.default_button_pos() end
+    if c.show_button == false then button:close(); return end
+    local info = windower.ffxi.get_info()
+    if not (info and info.logged_in) then button:close(); return end
+    button:add('b', 0, 0, BW, BH, {color = C.bar, text = GOLD .. 'EB2', text_dy = 2,
+        on_click = c.button_locked and function() ConfigUI:toggle() end or nil})
+    button:open()
+    button:apply_visibility()
+end
+
+function ConfigUI:hideButton() button:close() end
+
+function ConfigUI:buttonCommand(args)
+    local c = cfg()
+    local sub = (args[1] or ''):lower()
+    local function say(m) windower.add_to_chat(207, 'EnemyBar: ' .. m) end
+    if sub == 'lock' or sub == 'unlock' then
+        c.button_locked = (sub == 'lock')
+        say('EB2 button ' .. (c.button_locked and 'locked (click opens the settings).' or 'unlocked (drag to move, click to open).'))
+    elseif sub == 'reset' then
+        c.button = ConfigUI.default_button_pos()
+        say('EB2 button moved back to its starting spot.')
+    else
+        c.show_button = c.show_button == false
+        say('EB2 button ' .. (c.show_button and 'shown.' or 'hidden. //eb config still opens the settings; //eb button brings it back.'))
+    end
+    settings:save()
+    self:buildButton()
+    self:refresh()
+end
+
+-- Feed Windower mouse events here first. Returns true when the button or window used the event.
 function ConfigUI:mouse(kind, x, y, delta)
+    if kind == 1 and cfg().button then press_pos = {x = cfg().button.x, y = cfg().button.y} end
+    -- Hover highlight. (LinkUI only tracks hover over widgets with a click action, and an unlocked
+    -- button has none - dragging handles it - so check the button's area here.)
+    if kind == 0 then
+        local over = button:is_open() and button:inside(x, y) or false
+        if over ~= (self.button_hover or false) then
+            self.button_hover = over
+            local b = button:get('b')
+            if b then button:set_color(b, over and C.hover or C.bar) end
+        end
+    end
+    if button:mouse(kind, x, y, delta) then return true end
     if not self.open_ then return false end
     return win:mouse(kind, x, y, delta) == true
 end
