@@ -1,11 +1,11 @@
 --[[
 Enhanced EnemyBar2 with HP Prediction, Smart Filtering, Profile System, and Kill Timer
-Version 2.8 - Scoreboard damage meter (from Scoreboard)
+Version 2.9 - Settings window (//eb config)
 --]]
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.8.0'
+_addon.version = '2.9.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -27,6 +27,7 @@ require('debuffs')
 require('points')
 require('gil')
 require('scoreboard')
+require('config_ui')
 
 -- Aggro tracking scope. Loaded from settings.tracking (see defaults below)
 -- and applied by cachePartyMembers / scanClaimedMobs / the threat score.
@@ -306,6 +307,9 @@ function EnemyBar:initializeBars()
         -- putting them back on top of the bar.
         if Debuffs then Debuffs.built_for = nil end
         if DebuffDetails then DebuffDetails.built_for = nil end
+
+        -- Same reason: recreate the settings window (if open) so it stays above the new bars
+        if ConfigUI then ConfigUI:rebuild() end
     end)
     
     if not success then
@@ -717,13 +721,16 @@ function ProfileManager:applyProfile(profile_name)
     local profile = self.profiles[profile_name]
     if not profile then return end
     
-    -- Merge profile settings with current settings
+    -- Merge profile settings with current settings. Settings the player changed in the
+    -- //eb config window are theirs (settings.custom_keys) and are never overridden.
+    local custom = {}
+    for key in tostring(settings.custom_keys or ''):gmatch('[^|]+') do custom[key] = true end
     for bar_type, bar_settings in pairs(profile.settings) do
         if settings[bar_type] then
             for setting, value in pairs(bar_settings) do
                 -- Never override whether a bar is shown: that's the player's
                 -- choice (//eb set show <bar> on/off) and must survive job changes
-                if setting ~= 'show' then
+                if setting ~= 'show' and not custom[bar_type .. '.' .. setting] then
                     settings[bar_type][setting] = value
                 end
             end
@@ -733,7 +740,9 @@ function ProfileManager:applyProfile(profile_name)
     -- Apply kill timer settings
     if profile.settings.kill_timer then
         for setting, value in pairs(profile.settings.kill_timer) do
-            ActionTracker.kill_timer[setting] = value
+            if not custom['kill_timer.' .. setting] then
+                ActionTracker.kill_timer[setting] = value
+            end
         end
     end
     
@@ -763,6 +772,8 @@ function CommandHandlers.handleProfile(args)
         else
             ProfileManager.auto_switch = not ProfileManager.auto_switch
         end
+        settings.general.auto_profiles = ProfileManager.auto_switch
+        settings:save()
         windower.add_to_chat(207, 'Auto profile switching: ' .. (ProfileManager.auto_switch and 'ON' or 'OFF'))
     elseif ProfileManager.profiles[args[1]] then
         ProfileManager:applyProfile(args[1])
@@ -812,6 +823,8 @@ function EnemyBar:handleCommand(c, ...)
             Points:handleCommand(args)
         elseif c == 'limbus' or c == 'lh' then
             Limbus:handleCommand(args)
+        elseif c == 'config' or c == 'ui' or c == 'settings' or c == 'menu' then
+            ConfigUI:toggle()
         elseif c == 'gil' or c == 'giltracker' then
             Gil:handleCommand(args)
         elseif c == 'sb' or c == 'scoreboard' then
@@ -993,7 +1006,7 @@ end
 
 function EnemyBar:showHelp()
     local helptext = {
-        'Enemy Bar Enhanced v2.8 - Command List:',
+        'Enemy Bar Enhanced v2.9 - Command List:',
         '1. profile/p [tank/healer/dps/support/list/auto] - Manage job profiles',
         '2. set/s [setting] [target/t/subtarget/st/focustarget/ft/aggro/a/all] [value] - Configure bars (//eb set for list)',
         '3. focustarget/ft/f [name/id/clear] - Set focus target',
@@ -1010,8 +1023,9 @@ function EnemyBar:showHelp()
         '14. pw/points [help] - XP/merits/CP/EP rates, Dynamis, Abyssea and Sortie muffins (replaces PointWatch)',
         '15. gil [on/off/sep/hidekey/size/reset] - Your gil with a coin icon (replaces giltracker)',
         '16. sb/scoreboard [help] - Alliance damage meter with DPS, stats and chat reports (replaces Scoreboard)',
+        '17. config (or ui) - Settings window for every component',
         '',
-        'NEW in v2.3 - v2.8:',
+        'NEW in v2.3 - v2.9:',
         '• Scoreboard damage meter (formerly the Scoreboard addon)',
         '• Gil display with coin icon (formerly giltracker)',
         '• Points: XP/CP/EP rates, Dynamis, Abyssea and Sortie muffins (formerly PointWatch)',
@@ -1216,6 +1230,13 @@ local function mainUpdate()
     if not ok then
         windower.add_to_chat(123, 'EnemyBar: Scoreboard update error - ' .. tostring(lerr))
     end
+    if ConfigUI and ConfigUI:isOpen() then
+        local now = os.clock()
+        if now - (EnemyBar.config_refresh or 0) >= 1 then
+            EnemyBar.config_refresh = now
+            pcall(ConfigUI.refresh, ConfigUI)
+        end
+    end
     
     if EnemyBar.player_id then
         EnemyBar:scanClaimedMobs()
@@ -1341,6 +1362,9 @@ local drag_snap_key_down = false
 
 windower.register_event('mouse', function(type, x, y, delta, blocked)
     if blocked or not EnemyBar.bars then return end
+
+    -- The settings window (//eb config) gets the mouse first, in and out of setup mode
+    if ConfigUI and ConfigUI:isOpen() and ConfigUI:mouse(type, x, y, delta) then return true end
 
     -- Outside setup mode, a click on the gil coin/number hides or shows the amount (for streaming).
     if not EnemyBar.state.setup and Gil and Gil:handleClick(type, x, y) then return true end
@@ -1554,6 +1578,14 @@ local defaults = {
         compact_sc=false, fellow=true, alli_dps=true,
         reset_filters=true, one_per_line=false
     },
+    config_ui = {
+        pos={x=300,y=150}, font='Consolas', font_size=10   -- //eb config window
+    },
+    general = {
+        auto_profiles=true,             -- job profiles switch on job change
+        kill_timer=true, alerts=true, alert_sounds=true
+    },
+    custom_keys='none',                 -- settings changed in //eb config; job profiles skip them
     limbus_bar = {
         pos={x=150,y=500},
         font='Grammara', font_size=8, row_spacing=14,
@@ -1580,8 +1612,26 @@ config.register(settings, function()
     EnemyBar:initializeBars()
 end)
 
+-- General toggles (remembered since v2.9)
+ProfileManager.auto_switch = settings.general.auto_profiles ~= false
+ActionTracker.kill_timer.enabled = settings.general.kill_timer ~= false
+ActionTracker.alert_system.enabled = settings.general.alerts ~= false
+ActionTracker.alert_system.sounds_enabled = settings.general.alert_sounds ~= false
+
+-- The settings window reaches EB2's internals through this
+ConfigUI.ctx = {
+    eb = EnemyBar,
+    profiles = function() return ProfileManager end,
+    apply_tracking = function()
+        tracking_settings.alliance = settings.tracking.alliance
+        tracking_settings.pets     = settings.tracking.pets
+        tracking_settings.outside  = settings.tracking.outside
+        EnemyBar:applyTrackingSettings()
+    end,
+}
+
 EnemyBar:cachePartyMembers()
 
 -- Welcome message
-windower.add_to_chat(207, 'EnemyBar Enhanced v2.8 loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif), Points (//eb pw), Gil (//eb gil) and Scoreboard (//eb sb) included.')
-windower.add_to_chat(207, 'Use //eb help for commands, //eb profile list for job profiles.')
+windower.add_to_chat(207, 'EnemyBar Enhanced v2.9 loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif), Points (//eb pw), Gil (//eb gil) and Scoreboard (//eb sb) included.')
+windower.add_to_chat(207, 'Use //eb config for the settings window, //eb help for commands.')

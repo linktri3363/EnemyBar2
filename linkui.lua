@@ -1,0 +1,436 @@
+--[[
+LinkUI: a small window toolkit for Windower 4 addons.
+Shared by MacroBuilder, bluGuide, AutoControl and Forge, so their windows look and act the same:
+a draggable title bar, buttons and boxes that light up under the mouse, click and right-click,
+mouse-wheel scrolling, an on/off help panel, and typing into a box.
+
+Each addon ships its own copy of this file. The master copy lives in the LinkUI repo; copy it over
+when it changes. VERSION below says which copy you have.
+
+Quick start:
+	local ui = require('linkui')
+	local win = ui.window{
+		pos = function() return settings.pos end,        -- a table with x, y; dragging moves it
+		save = function() settings:save() end,           -- called after a drag
+		width = 400,
+		height = function() return 300 end,              -- number or function
+		font = function() return settings.font, settings.font_size end,
+		render = render,                                 -- your draw function; called when the hovered widget changes
+	}
+	win:add('title', 0, 0, 400, 22, {color = ui.C.bar, text = 'My Addon'})
+	win:add('close', 374, 2, 22, 18, {text = 'X', text_dy = 1, on_click = function() win:close() end})
+
+	windower.register_event('mouse', function(kind, x, y, delta, blocked)
+		if blocked then return end
+		return win:mouse(kind, x, y, delta)
+	end)
+]]
+
+local texts = require('texts')
+local images = require('images')
+
+local ui = {VERSION = '1.0.0'}
+
+--------------------------------------------------------------------------------------------------
+-- Colors: {alpha, red, green, blue}
+--------------------------------------------------------------------------------------------------
+ui.C = {
+	window   = {225, 16, 20, 28},
+	bar      = {255, 34, 42, 60},
+	button   = {255, 46, 56, 78},
+	hover    = {255, 72, 88, 120},
+	active   = {255, 74, 96, 140},
+	slot     = {255, 28, 34, 46},
+	filled   = {255, 40, 52, 72},
+	focus    = {255, 62, 82, 112},
+	header   = {255, 38, 48, 66},
+	entry    = {255, 30, 37, 50},
+	track    = {255, 26, 32, 44},
+	thumb    = {255, 80, 96, 128},
+	help     = {230, 26, 32, 44},
+	disabled = {255, 36, 40, 48},
+	go       = {255, 52, 96, 64},
+}
+
+-- The shared colors plus your own: local C = ui.palette({drop = {255, 70, 110, 60}})
+function ui.palette(extra)
+	local t = {}
+	for k, v in pairs(ui.C) do t[k] = v end
+	for k, v in pairs(extra or {}) do t[k] = v end
+	return t
+end
+
+-- Text color codes
+ui.WHITE = '\\cs(235,235,235)'
+ui.DIM   = '\\cs(150,158,172)'
+ui.GOLD  = '\\cs(255,215,120)'
+ui.GREEN = '\\cs(120,220,140)'
+ui.RED   = '\\cs(255,120,120)'
+ui.BLUE  = '\\cs(120,195,255)'
+
+--------------------------------------------------------------------------------------------------
+-- Text helpers
+--------------------------------------------------------------------------------------------------
+-- Cut to n characters, marking the cut with ~
+function ui.short(s, n) s = s or ''; return #s <= n and s or (s:sub(1, n - 1) .. '~') end
+
+-- Cut or pad with spaces to exactly n characters
+function ui.pad(s, n) s = ui.short(s, n); return s .. string.rep(' ', n - #s) end
+
+-- About how many characters fit in a box this wide at this font size
+function ui.chars(width, font_size) return math.floor((width - 8) / (0.75 * font_size)) end
+
+local CODE = '\\cs%(%d+,%d+,%d+%)'
+
+-- Length without color codes
+function ui.visible_len(s) return #(s:gsub(CODE, ''):gsub('\\cr', '')) end
+
+-- The color that is active at the end of s (starting from `current`)
+function ui.last_color(s, current)
+	for code in s:gmatch('(\\c[sr][^\\]*)') do
+		current = code:match('^' .. CODE) or (code:sub(1, 3) == '\\cr' and '' or current)
+	end
+	return current
+end
+
+-- Word-wrap text with color codes to n visible characters per line, at most max_lines lines.
+-- Each new line starts with the color that was active where it broke. \n starts a new line.
+function ui.wrap(s, n, max_lines)
+	local lines, color = {}, ''
+	for para in (s .. '\n'):gmatch('(.-)\n') do
+		local cur, len = color, 0
+		for gap, word in para:gmatch('( *)([^ ]+)') do
+			local wlen = ui.visible_len(word)
+			local sep = len > 0 and gap or ''
+			if len > 0 and len + #sep + wlen > n then
+				lines[#lines + 1] = cur
+				cur, len, sep = color, 0, ''
+			end
+			cur, len = cur .. sep .. word, len + #sep + wlen
+			color = ui.last_color(word, color)
+		end
+		lines[#lines + 1] = cur
+	end
+	if max_lines and #lines > max_lines then
+		lines[max_lines] = lines[max_lines] .. '~'
+		for k = #lines, max_lines + 1, -1 do lines[k] = nil end
+	end
+	return table.concat(lines, '\n')
+end
+
+--------------------------------------------------------------------------------------------------
+-- Key sets saved in settings: "a|b|c", or "none" when empty.
+-- (An empty string can't be used: Windower's settings file reads an empty value back as a table.)
+--------------------------------------------------------------------------------------------------
+function ui.keyset_decode(raw)
+	local t = {}
+	if type(raw) ~= 'string' then return t end
+	for key in raw:gmatch('[^|]+') do if key ~= 'none' then t[key] = true end end
+	return t
+end
+
+function ui.keyset_encode(t)
+	local keys = {}
+	for k in pairs(t) do keys[#keys + 1] = k end
+	table.sort(keys)
+	return #keys > 0 and table.concat(keys, '|') or 'none'
+end
+
+--------------------------------------------------------------------------------------------------
+-- Window
+--------------------------------------------------------------------------------------------------
+local Window = {}
+Window.__index = Window
+
+local function value(v, ...) if type(v) == 'function' then return v(...) end return v end
+
+function ui.window(o)
+	local win = setmetatable({o = o, list = {}, by_id = {}, open_ = false, hovered = nil,
+		drag = nil, pressed = false}, Window)
+	win.title_h = o.title_h or 22
+	return win
+end
+
+function Window:origin() local p = value(self.o.pos); return p.x, p.y end
+function Window:width() return value(self.o.width) end
+function Window:height() return value(self.o.height) end
+function Window:font() local f, s = value(self.o.font); return f or 'Consolas', s or 10 end
+
+function Window:text_settings(x, y, size)
+	local font, fsize = self:font()
+	return {
+		pos = {x = x, y = y},
+		bg = {visible = false},
+		flags = {draggable = false},
+		text = {font = font, size = size or fsize, red = 235, green = 235, blue = 235,
+			stroke = {width = 1, alpha = 160, red = 0, green = 0, blue = 0}},
+	}
+end
+
+-- Add a box with an optional text label.
+-- opts: color, text, size (font size), text_dy (label offset from the top, default 3), label = false (no text),
+--       on_click, on_right, visible (bool or function(wdg)), data (anything you want back later)
+function Window:add(id, x, y, w, h, opts)
+	opts = opts or {}
+	local ox, oy = self:origin()
+	local c = opts.color or ui.C.button
+	local wdg = {id = id, x = x, y = y, w = w, h = h, color = c, on_click = opts.on_click, on_right = opts.on_right,
+		visible = opts.visible, data = opts.data, text_dy = opts.text_dy or 3}
+	wdg.box = images.new({pos = {x = ox + x, y = oy + y}, size = {width = w, height = h}, draggable = false,
+		color = {alpha = c[1], red = c[2], green = c[3], blue = c[4]}, texture = {fit = false}})
+	if opts.label ~= false then
+		wdg.label = texts.new(opts.text or '', self:text_settings(ox + x + 4, oy + y + wdg.text_dy, opts.size))
+	end
+	self.list[#self.list + 1] = wdg
+	self.by_id[id] = wdg
+	return wdg
+end
+
+-- A text with no box (for long multi-line areas)
+function Window:add_text(id, x, y, opts)
+	opts = opts or {}
+	local ox, oy = self:origin()
+	local wdg = {id = id, x = x, y = y, w = 0, h = 0, visible = opts.visible, text_only = true, text_dy = 0}
+	wdg.label = texts.new(opts.text or '', self:text_settings(ox + x, oy + y, opts.size))
+	self.list[#self.list + 1] = wdg
+	self.by_id[id] = wdg
+	return wdg
+end
+
+function Window:get(id) return self.by_id[id] end
+function Window:widgets() return self.list end
+
+function ui.set_color(wdg, c)
+	if not wdg.box then return end
+	wdg.box:color(c[2], c[3], c[4])
+	wdg.box:alpha(c[1])
+end
+function Window:set_color(wdg, c) ui.set_color(wdg, c) end
+
+-- `base` normally; the hover color when the mouse is over this widget
+function Window:hover_color(wdg, base) return self.hovered == wdg.id and ui.C.hover or (base or ui.C.button) end
+
+function Window:set_text(id, s) local w = self.by_id[id]; if w and w.label then w.label:text(s) end end
+
+-- Move or resize a widget (positions are relative to the window)
+function Window:move(wdg, x, y)
+	wdg.x, wdg.y = x, y
+	local ox, oy = self:origin()
+	if wdg.box then wdg.box:pos(ox + x, oy + y) end
+	if wdg.label then wdg.label:pos(ox + x + (wdg.text_only and 0 or 4), oy + y + wdg.text_dy) end
+end
+function Window:resize(wdg, w, h) wdg.w, wdg.h = w, h; if wdg.box then wdg.box:size(w, h) end end
+
+-- Put every widget where it belongs after the window moved
+function Window:place()
+	for _, wdg in ipairs(self.list) do self:move(wdg, wdg.x, wdg.y) end
+end
+
+function Window:is_shown(wdg)
+	if not self.open_ then return false end
+	local v = wdg.visible
+	if v == nil then return true end
+	return value(v, wdg) ~= false
+end
+
+-- Show the widgets that should be visible, hide the rest. Call at the end of your render.
+function Window:apply_visibility()
+	for _, wdg in ipairs(self.list) do
+		local show = self:is_shown(wdg)
+		if wdg.box then if show then wdg.box:show() else wdg.box:hide() end end
+		if wdg.label then if show then wdg.label:show() else wdg.label:hide() end end
+	end
+end
+
+-- Remove every widget (to rebuild the layout)
+function Window:clear()
+	for _, wdg in ipairs(self.list) do
+		if wdg.box then wdg.box:destroy() end
+		if wdg.label then wdg.label:destroy() end
+	end
+	self.list, self.by_id, self.hovered = {}, {}, nil
+end
+
+function Window:open() self.open_ = true; self:place() end
+function Window:close()
+	self.open_, self.drag, self.pressed, self.hovered = false, nil, false, nil
+	for _, wdg in ipairs(self.list) do
+		if wdg.box then wdg.box:hide() end
+		if wdg.label then wdg.label:hide() end
+	end
+end
+function Window:is_open() return self.open_ end
+
+function Window:inside(x, y)
+	local ox, oy = self:origin()
+	return x >= ox and x <= ox + self:width() and y >= oy and y <= oy + self:height()
+end
+
+-- The topmost clickable widget under the mouse
+function Window:widget_at(x, y)
+	local ox, oy = self:origin()
+	for k = #self.list, 1, -1 do
+		local wdg = self.list[k]
+		if (wdg.on_click or wdg.on_right) and self:is_shown(wdg) and x >= ox + wdg.x and x <= ox + wdg.x + wdg.w
+			and y >= oy + wdg.y and y <= oy + wdg.y + wdg.h then
+			return wdg
+		end
+	end
+	return nil
+end
+
+-- Center of a widget on screen (for tests)
+function Window:center(id)
+	local w = self.by_id[id]
+	if not w then return nil end
+	local ox, oy = self:origin()
+	return ox + w.x + w.w / 2, oy + w.y + w.h / 2
+end
+
+local function redraw(self) if self.o.render then self.o.render() end end
+
+-- Feed Windower's mouse event here. Returns true when the window used it (so the game ignores it).
+-- Optional window options used here:
+--   on_wheel(x, y, delta)  return true if you scrolled something
+--   on_right(x, y)         right-click anywhere in the window that isn't on a widget with on_right
+--   on_moved()             after the window was dragged (default: o.save)
+function Window:mouse(kind, x, y, delta)
+	if not self.open_ then return false end
+
+	if kind == 0 then   -- move
+		if self.drag then
+			local p = value(self.o.pos)
+			p.x, p.y = x - self.drag.dx, y - self.drag.dy
+			self:place()
+			if self.o.redraw_on_drag then redraw(self) end
+			return true
+		end
+		local w = self:inside(x, y) and self:widget_at(x, y)
+		local id = w and w.id or nil
+		if id ~= self.hovered then
+			self.hovered = id
+			if self.o.on_hover then self.o.on_hover(id) end
+			redraw(self)
+		end
+		return false
+	end
+
+	if kind == 1 then   -- left down
+		if not self:inside(x, y) then return false end
+		self.pressed = true
+		local ox, oy = self:origin()
+		if y <= oy + self.title_h and not self:widget_at(x, y) then
+			self.drag = {dx = x - ox, dy = y - oy}
+		end
+		return true
+	end
+
+	if kind == 2 then   -- left up
+		if not self.pressed then return false end
+		self.pressed = false
+		if self.drag then
+			self.drag = nil
+			if self.o.on_moved then self.o.on_moved() elseif self.o.save then self.o.save() end
+			return true
+		end
+		local w = self:widget_at(x, y)
+		if w and w.on_click then w.on_click(w) end
+		return true
+	end
+
+	if kind == 4 or kind == 5 then   -- right down / up
+		if not self:inside(x, y) then return false end
+		if kind == 4 then
+			local w = self:widget_at(x, y)
+			if w and w.on_right then w.on_right(w)
+			elseif self.o.on_right then self.o.on_right(x, y, w) end
+		end
+		return true
+	end
+
+	if kind == 10 then   -- wheel
+		if self:inside(x, y) and self.o.on_wheel then
+			return self.o.on_wheel(x, y, delta) == true
+		end
+	end
+	return false
+end
+
+--------------------------------------------------------------------------------------------------
+-- Scroller: keeps a scroll position (one per key, e.g. per tab) and sizes a scroll bar thumb.
+--   local sc = ui.scroller{count = function() return #rows end, visible = 24, step = 3, key = function() return tab end}
+--------------------------------------------------------------------------------------------------
+local Scroller = {}
+Scroller.__index = Scroller
+
+function ui.scroller(o)
+	return setmetatable({o = o, pos = {}}, Scroller)
+end
+
+function Scroller:key() return value(self.o.key) or 1 end
+function Scroller:visible() return value(self.o.visible) end
+function Scroller:max() return math.max(0, value(self.o.count) - self:visible()) end
+function Scroller:get() return math.min(self.pos[self:key()] or 0, self:max()) end
+function Scroller:set(v) self.pos[self:key()] = math.max(0, math.min(self:max(), v)) end
+function Scroller:reset() self.pos[self:key()] = 0 end
+-- One wheel notch (Windower's delta: positive = up)
+function Scroller:wheel(delta) self:set(self:get() + (delta > 0 and -1 or 1) * (self.o.step or 3)) end
+
+-- Thumb position inside a track: returns y offset from the track top and height
+function Scroller:thumb(track_h, min_h)
+	min_h = min_h or 10
+	local total, vis = value(self.o.count), self:visible()
+	if total <= vis then return 0, track_h end
+	local h = math.max(min_h, math.floor(track_h * vis / total))
+	return math.floor((track_h - h) * self:get() / self:max()), h
+end
+
+--------------------------------------------------------------------------------------------------
+-- Typing into a box. Feed Windower's keyboard event to input:key(dik, down).
+--   local input = ui.text_input{max = 40, on_enter = function(text) ... end, on_change = render}
+--   input:start('')   -- begin typing; input.text holds what's typed; input:active()
+--------------------------------------------------------------------------------------------------
+local KEYS = {[2] = {'1', '!'}, [3] = {'2', '@'}, [4] = {'3', '#'}, [5] = {'4', '$'}, [6] = {'5', '%'},
+	[7] = {'6', '^'}, [8] = {'7', '&'}, [9] = {'8', '*'}, [10] = {'9', '('}, [11] = {'0', ')'},
+	[12] = {'-', '_'}, [13] = {'=', '+'}, [26] = {'[', '{'}, [27] = {']', '}'}, [39] = {';', ':'},
+	[40] = {"'", '"'}, [51] = {',', '<'}, [52] = {'.', '>'}, [53] = {'/', '?'}, [57] = {' ', ' '}}
+for dik, ch in pairs({[16] = 'q', [17] = 'w', [18] = 'e', [19] = 'r', [20] = 't', [21] = 'y', [22] = 'u', [23] = 'i',
+	[24] = 'o', [25] = 'p', [30] = 'a', [31] = 's', [32] = 'd', [33] = 'f', [34] = 'g', [35] = 'h', [36] = 'j', [37] = 'k',
+	[38] = 'l', [44] = 'z', [45] = 'x', [46] = 'c', [47] = 'v', [48] = 'b', [49] = 'n', [50] = 'm'}) do
+	KEYS[dik] = {ch, ch:upper()}
+end
+ui.KEYS = KEYS
+
+local Input = {}
+Input.__index = Input
+
+function ui.text_input(o) return setmetatable({o = o, text = nil, shift = false}, Input) end
+function Input:start(initial) self.text = initial or '' end
+function Input:stop() self.text = nil end
+function Input:active() return self.text ~= nil end
+
+-- Returns true when the key was used (so the game doesn't get it)
+function Input:key(dik, down)
+	if dik == 42 or dik == 54 then self.shift = down end
+	if self.text == nil then return false end
+	if not down then return true end
+	local o = self.o
+	if dik == 1 then                                  -- Esc
+		self.text = nil
+		if o.on_cancel then o.on_cancel() end
+	elseif dik == 28 or dik == 156 then               -- Enter
+		local t = self.text
+		self.text = nil
+		if o.on_enter then o.on_enter(t) end
+	elseif dik == 14 then                             -- Backspace
+		self.text = self.text:sub(1, -2)
+	elseif KEYS[dik] and #self.text < (o.max or 40) then
+		self.text = self.text .. KEYS[dik][self.shift and 2 or 1]
+	elseif dik ~= 42 and dik ~= 54 then
+		return true
+	end
+	if o.on_change then o.on_change(self.text) end
+	return true
+end
+
+return ui

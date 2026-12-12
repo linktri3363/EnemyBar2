@@ -1,4 +1,4 @@
-# EnemyBar Enhanced v2.8
+# EnemyBar Enhanced v2.9
 
 An advanced enemy tracking and threat management addon for Final Fantasy XI (Windower).
 
@@ -52,6 +52,28 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
    ```
    //lua load enemybar2
    ```
+
+## Settings window
+
+Type `//eb config` (or `//eb ui`) to open a window with every component's settings. Components are
+listed down the left; click one to see its settings on the right.
+
+- **On/off:** click it, or click its name
+- **Numbers:** click **-** or **+**
+- **Choices, fonts and colors:** click for the next one, right-click for the previous one
+- **Hover** any setting to see what it does on the help line at the bottom
+- **Drag** the title bar to move the window; **X** closes it (or type `//eb config` again)
+
+Every change takes effect immediately and is saved. The **General** tab has setup mode (to drag bars
+and modules into place), job-profile switching, the kill timer, action alerts and aggro tracking.
+
+**Your changes win over job profiles.** Anything you change in the window is remembered as yours, and
+the Tank/Healer/DPS/Support profiles never change it on a job change (they still fill in everything
+you haven't touched). The help line says "yours" for those settings. To let profiles set everything
+again, click **Let profiles set everything again** on the General tab.
+
+Job-profile switching, the kill timer and the alert toggles are now remembered between sessions
+(`general` in `data/settings.xml`), as is `//eb profile auto on/off`.
 
 ## Commands
 
@@ -577,6 +599,8 @@ enemybar2/
 ├── points.lua            - XP/merits/JP/EP, Dynamis, Abyssea, Sortie muffins
 ├── points_data.lua       - Master Level table, Dynamis and Abyssea data
 ├── gil.lua               - Gil display (icons/gil.png)
+├── config_ui.lua         - Settings window (//eb config)
+├── linkui.lua            - Shared window toolkit (same as MacroBuilder, bluGuide, AutoControl, Forge)
 ├── debuffs.lua           - Debuff tracking and icons
 ├── debuffs_bluemagic.lua - Blue magic data for debuff tracking
 ├── icons/buffs/          - Status effect icons (<buff id>.png)
@@ -594,7 +618,15 @@ enemybar2/
 
 ## Version History
 
-### v2.7 (Current)
+### v2.9 (Current)
+- Added the settings window (`//eb config`): every component's settings in one MacroBuilder-style window, built on the shared LinkUI toolkit. Changes apply immediately and are saved.
+- Settings you change in the window are yours: job profiles no longer override them.
+- Job-profile switching, the kill timer and alert toggles are remembered between sessions.
+
+### v2.8
+- Added the Scoreboard damage meter module (`//eb sb`).
+
+### v2.7
 - Added the Gil module (from giltracker): gil with a coin icon, draggable in setup mode, click the coin to hide/show the amount (for streaming), hidden in cutscenes, optional Scroll Lock hide key. Fixes giltracker's display vanishing after a click.
 
 ### v2.6
