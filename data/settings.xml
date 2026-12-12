@@ -125,6 +125,11 @@
             <font>Grammara</font>
             <font_size>0</font_size>
             <layout>line</layout>
+            <merit_cache>
+                <limit>9999</limit>
+                <max>75</max>
+                <merits>75</merits>
+            </merit_cache>
             <muffin_msg>7238</muffin_msg>
             <muffin_record>0</muffin_record>
             <muffin_run>0</muffin_run>
@@ -265,7 +270,12 @@
             </pos>
         </pet_bar>
         <points_bar>
+            <font_size>9</font_size>
             <muffin_total>1814671</muffin_total>
+            <pos>
+                <x>26.632446289062</x>
+                <y>1.3812497854233</y>
+            </pos>
         </points_bar>
         <subtarget_bar>
             <pos>
