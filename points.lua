@@ -31,7 +31,7 @@ local C_END   = '\\cr'
 local MUFFIN_MSG_DEFAULT = 7238   -- 0x02A message ID (low 14 bits) for "obtained X gallimaufry"
 
 local DEFAULT_CFG = {
-    pos = {x = 500, y = 50}, font = 'Grammara', font_size = 0,   -- 0 = match the target bar
+    pos = {x = 172, y = -4}, font = 'Grammara', font_size = 9,   -- top of the screen, above the menu bar; 0 = match the target bar
     show = true, layout = 'line',                                  -- 'line' or 'stack'
     show_xp = true, show_merits = true, show_cp = true, show_ep = true,
     show_sparks = false, show_accolades = false,
@@ -75,9 +75,11 @@ local function per_hour(n)
     return ('%.1fk'):format(math.floor((n or 0) / 100) / 10)
 end
 
+local RATE_SHOW_FOR = 300   -- show a per-hour rate only while there was a gain in the last 5 minutes
+
 -- Rate over the last 10 minutes (needs at least 30 seconds of data)
 local function rate_of(tab)
-    local t, total, span = os.clock(), 0, 29
+    local t, total, span, newest = os.clock(), 0, 29, math.huge
     for ts, pts in pairs(tab) do
         local diff = t - ts
         if diff > 600 then
@@ -85,9 +87,17 @@ local function rate_of(tab)
         else
             total = total + pts
             if diff > span then span = diff end
+            if diff < newest then newest = diff end
         end
     end
-    return span == 29 and 0 or math.floor(total / span * 3600)
+    return span == 29 and 0 or math.floor(total / span * 3600), newest
+end
+
+-- ' 12.3k/hr' while points are coming in (gain in the last 5 minutes and enough data), else ''
+local function rate_text(tab)
+    local rate, since = rate_of(tab)
+    if rate <= 0 or since > RATE_SHOW_FOR then return '' end
+    return ' \\cs(150,160,180)' .. per_hour(rate) .. '/hr\\cr'
 end
 
 -- ---------------------------------------------------------------------------
@@ -292,6 +302,7 @@ end
 handlers[0x063] = function(data)
     local p = packets.parse('incoming', data)
     if p['Order'] == 2 then
+        Points.lp.known = true
         Points.lp.current = p['Limit Points'] or Points.lp.current
         Points.lp.merits = p['Merit Points'] or Points.lp.merits
         Points.lp.max_merits = p['Max Merit Points'] or Points.lp.max_merits
@@ -381,6 +392,15 @@ function Points:initialize(cfg)
     for k, v in pairs(DEFAULT_CFG) do
         if cfg[k] == nil then cfg[k] = v end
     end
+    -- v2.6.0 put it mid-screen at the target bar's size; move an untouched one to the top, smaller
+    if not cfg.placed_v261 then
+        cfg.placed_v261 = true
+        if cfg.pos and cfg.pos.x == 500 and cfg.pos.y == 50 and (cfg.font_size or 0) == 0 then
+            cfg.pos = {x = DEFAULT_CFG.pos.x, y = DEFAULT_CFG.pos.y}
+            cfg.font_size = DEFAULT_CFG.font_size
+        end
+        if settings and settings.save then settings:save() end
+    end
     self.x, self.y = cfg.pos.x or 0, cfg.pos.y or 0
     local size = cfg.font_size
     if not size or size <= 0 then
@@ -423,6 +443,14 @@ function Points:initialize(cfg)
                 PointsData.update_abyssea_offset(zone)
             end
         end
+        -- Job points for the current job straight from memory (the merit/JP packets only
+        -- arrive on zoning, so they may not be the last ones the game kept)
+        local player = windower.ffxi.get_player()
+        local jp = player and player.job_points and player.main_job and player.job_points[player.main_job:lower()]
+        if jp and jp.jp then
+            self.cp.jp = jp.jp
+            self.cp.current = jp.cp or self.cp.current
+        end
         -- Read what the game already received before EB2 loaded (passive)
         for _, id in ipairs({0x055, 0x061, 0x063, 0x110, 0x118}) do
             local last = windower.packets.last_incoming(id)
@@ -455,27 +483,25 @@ end
 function Points:buildSegments(zone)
     local cfg, out = self.cfg, {}
     local xp, lp, cp, ep = self.xp, self.lp, self.cp, self.ep
-    local xp_rate = rate_of(xp.registry)
+    local xp_rate = rate_text(xp.registry)
 
     if cfg.show_xp and xp.job_level > 0 and xp.job_level < 99 then
-        out[#out + 1] = seg('XP', C_VALUE .. commas(xp.current) .. '/' .. commas(xp.tnl) .. C_END
-            .. ' ' .. C_DIM .. per_hour(xp_rate) .. '/hr' .. C_END)
+        out[#out + 1] = seg('XP', C_VALUE .. commas(xp.current) .. '/' .. commas(xp.tnl) .. C_END .. xp_rate)
     end
-    if cfg.show_merits then
+    if cfg.show_merits and lp.known then
         local merits = ('%.2f'):format(math.floor(lp.current / lp.tnm * 100) / 100 + lp.merits)
         local col = lp.merits >= lp.max_merits and C_GOOD or C_VALUE
         local s = seg('Merits', col .. merits .. C_END .. C_DIM .. '/' .. lp.max_merits .. C_END)
-        if xp.job_level >= 99 then s = s .. ' ' .. C_DIM .. per_hour(xp_rate) .. '/hr' .. C_END end
+        if xp.job_level >= 99 then s = s .. xp_rate end
         out[#out + 1] = s
     end
     if cfg.show_cp then
         local jp = ('%.2f'):format(math.floor(cp.current / cp.tnjp * 100) / 100 + cp.jp)
-        out[#out + 1] = seg('JP', (cp.jp >= cp.max_jp and C_GOOD or C_VALUE) .. jp .. C_END
-            .. ' ' .. C_DIM .. per_hour(rate_of(cp.registry)) .. '/hr' .. C_END)
+        out[#out + 1] = seg('JP', (cp.jp >= cp.max_jp and C_GOOD or C_VALUE) .. jp .. C_END .. rate_text(cp.registry))
     end
     if cfg.show_ep and ep.tnml and ep.tnml > 0 then
         out[#out + 1] = seg('ML' .. (ep.ml or 0), C_VALUE .. commas(ep.current) .. '/' .. commas(ep.tnml) .. C_END
-            .. ' ' .. C_DIM .. per_hour(rate_of(ep.registry)) .. '/hr' .. C_END)
+            .. rate_text(ep.registry))
     end
     if cfg.show_sparks then out[#out + 1] = seg('Sparks', C_VALUE .. commas(self.sparks) .. C_END) end
     if cfg.show_accolades then out[#out + 1] = seg('Accolades', C_VALUE .. commas(self.accolades) .. C_END) end
@@ -522,7 +548,7 @@ end
 
 local DEMO = {
     xp = {registry = {}, current = 12345, tnl = 44000, job_level = 99},
-    lp = {current = 4321, tnm = 10000, merits = 12, max_merits = 75},
+    lp = {current = 4321, tnm = 10000, merits = 12, max_merits = 75, known = true},
     cp = {registry = {}, current = 15000, tnjp = 30000, jp = 432, max_jp = 500},
     ep = {registry = {}, current = 52000, tnml = 173018, ml = 25},
 }

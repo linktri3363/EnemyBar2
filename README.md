@@ -131,13 +131,17 @@ Move it in setup mode (`//eb setup`), like the other bars.
 
 ## Points (XP, merits, JP, EP and muffins)
 
-One line of text, in EB2's bold outlined style, that replaces the PointWatch addon:
+One line of small text at the top of the screen, above the menu bar (where PointWatch sat), in EB2's
+bold outlined style. It replaces the PointWatch addon:
 
 - **XP** (only below level 99) with XP per hour
 - **Merits** (green when full). At 99 it shows your XP per hour here, since that is what earns merits
 - **JP** for your current job, with CP per hour (green at 500)
 - **ML** and exemplar points, with EP per hour (only once Master Levels are unlocked)
 - **Sparks** and **Accolades** (off by default)
+
+The per-hour rates only show while points are coming in: after your second gain, and until
+5 minutes pass with no gains. Merits show once the game sends them (it does on every zone).
 - **Dynamis**: time left and which time-extension granules you have (O = have, X = missing)
 - **Abyssea**: visitant time and your lights
 
@@ -162,7 +166,7 @@ After that it is remembered. Spending muffins updates the total the next time yo
 | `//eb muffins` | Muffins held, this run and best run |
 | `//eb pw muffins resetrun` / `resetbest` | Zero this run, or clear your best run |
 | `//eb pw line` / `stack` | Everything on one line, or one part per line |
-| `//eb pw size <n>` | Font size (0 = match the target bar) |
+| `//eb pw size <n>` | Font size (default 9; 0 = match the target bar) |
 | `//eb pw reset` | Reset the per-hour rates |
 
 Move it in setup mode (`//eb setup`), like the other bars. `//eb points` works the same as `//eb pw`.

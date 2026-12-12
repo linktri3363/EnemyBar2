@@ -1500,8 +1500,8 @@ local defaults = {
         show=true
     },
     points_bar = {
-        pos={x=500,y=50},
-        font='Grammara', font_size=0,   -- 0 = match the target bar's font size
+        pos={x=172,y=-4},               -- top of the screen, above the menu bar
+        font='Grammara', font_size=9,   -- 0 = match the target bar's font size
         show=true, layout='line',       -- 'line' or 'stack'
         show_xp=true, show_merits=true, show_cp=true, show_ep=true,
         show_sparks=false, show_accolades=false,
