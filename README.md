@@ -321,7 +321,7 @@ If you used the standalone TargetInfo addon, unload it (`//lua unload targetinfo
 
 ## Gil
 
-Shows your current gil next to a coin icon, in EB2's bold outlined text. It starts in the bottom-right
+Shows your current gil next to a coin icon, in the same bold outlined text and size as the Points line. It starts in the bottom-right
 corner; drag it anywhere in `//eb setup` (grab the coin or the number), and its position is saved.
 
 **Click the coin or the number to hide the amount** (handy when streaming): the coin stays as a
@@ -332,7 +332,7 @@ placeholder, and clicking it brings the amount back. This is remembered across r
 //eb gil hide / show         Hide just the amount (same as clicking), or show it again
 //eb gil sep <comma|period|space|none|character>   Thousands separator (default comma)
 //eb gil hidekey [on/off]    Scroll Lock hides and shows it, as in giltracker (on by default)
-//eb gil size <n>            Font size; 0 (the default) matches the target bar
+//eb gil size <n>            Font size; 0 (the default) matches the Points line (XP/merits/muffins)
 //eb gil reset               Put it back in the bottom-right corner
 ```
 

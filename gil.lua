@@ -61,6 +61,14 @@ function Gil:destroyDisplay()
     self.text, self.icon, self.shown_value = nil, nil, nil
 end
 
+-- font_size 0 = match the Points line (XP/merits/muffins), which itself falls back to the target bar.
+function Gil.fontSize(cfg)
+    if cfg and cfg.font_size and cfg.font_size > 0 then return cfg.font_size end
+    local pb = settings and settings.points_bar
+    if pb and pb.font_size and pb.font_size > 0 then return pb.font_size end
+    return settings and settings.target_bar and settings.target_bar.font_size or 12
+end
+
 -- Coin size follows the font size (about the height of a line of text).
 function Gil:iconSize()
     return math.floor(self.size * 1.6 + 0.5)
@@ -72,11 +80,8 @@ function Gil:initialize(cfg)
     if not cfg.pos or not cfg.pos.x or cfg.pos.x < -5000 then cfg.pos = default_pos() end
     self.cfg = cfg
     self.x, self.y = cfg.pos.x, cfg.pos.y
-    local size = cfg.font_size
-    if not size or size <= 0 then
-        size = settings and settings.target_bar and settings.target_bar.font_size or 12
-    end
-    self.size = size
+    self.size = Gil.fontSize(cfg)
+    local size = self.size
     local isz = self:iconSize()
     self.icon = images.new({
         pos = {x = self.x, y = self.y},
@@ -243,7 +248,7 @@ function Gil:handleCommand(args)
         self.cfg.font_size = math.max(0, math.floor(tonumber(args[2])))
         settings:save()
         self:initialize(self.cfg)
-        say('Font size: ' .. (self.cfg.font_size == 0 and 'match the target bar' or self.cfg.font_size))
+        say('Font size: ' .. (self.cfg.font_size == 0 and ('match the Points line (' .. self.size .. ')') or self.cfg.font_size))
     elseif cmd == 'reset' or cmd == 'pos' then
         self:move(default_pos().x, default_pos().y)
         settings:save()
@@ -255,7 +260,7 @@ function Gil:handleCommand(args)
             '  hide / show         Hide just the amount, keeping the coin (or click the coin/number)',
             '  sep <comma|period|space|none|char>   Thousands separator',
             '  hidekey [on/off]    Scroll Lock hides/shows it (on by default)',
-            '  size <n>            Font size (0 = match the target bar)',
+            '  size <n>            Font size (0 = match the Points line)',
             '  reset               Put it back in the bottom-right corner',
             '  Move it with //eb setup like the other bars.',
         }) do windower.add_to_chat(207, l) end

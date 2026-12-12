@@ -1525,7 +1525,7 @@ local defaults = {
     },
     gil_bar = {
         pos={x=-9999,y=-9999},          -- placed bottom-right on first load; drag in //eb setup
-        font='Grammara', font_size=0,   -- 0 = match the target bar's font size
+        font='Grammara', font_size=0,   -- 0 = match the Points line's font size
         show=true, separator='comma',   -- comma, period, space, none, or any character
         hide_key=true,                  -- Scroll Lock hides/shows it (as in giltracker)
         masked=false                    -- amount hidden, coin only (click the coin to toggle)
