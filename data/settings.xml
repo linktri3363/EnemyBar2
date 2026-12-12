@@ -30,12 +30,18 @@
             <width>600</width>
         </aggro_bar>
         <config_ui>
+            <button>
+                <x>154</x>
+                <y>767</y>
+            </button>
+            <button_locked>false</button_locked>
             <font>Consolas</font>
             <font_size>10</font_size>
             <pos>
                 <x>300</x>
                 <y>150</y>
             </pos>
+            <show_button>true</show_button>
         </config_ui>
         <custom_keys>none</custom_keys>
         <debuff_details>
@@ -282,6 +288,12 @@
             <show_action>false</show_action>
             <show_target>false</show_target>
         </aggro_bar>
+        <config_ui>
+            <pos>
+                <x>400.75738525391</x>
+                <y>282.99374389648</y>
+            </pos>
+        </config_ui>
         <debuff_details>
             <pos>
                 <x>1510</x>
@@ -379,9 +391,13 @@
             </pos>
         </aggro_bar>
         <config_ui>
+            <button>
+                <x>1376.1643981934</x>
+                <y>1087.5687866211</y>
+            </button>
             <pos>
-                <x>400.75738525391</x>
-                <y>282.99374389648</y>
+                <x>231.54644775391</x>
+                <y>246.86248779296</y>
             </pos>
         </config_ui>
         <debuff_details>
@@ -418,14 +434,14 @@
         </limbus_bar>
         <pdif_bar>
             <pos>
-                <x>465.505859375</x>
-                <y>912.97499084472</y>
+                <x>806.23504638672</x>
+                <y>915.28120422363</y>
             </pos>
         </pdif_bar>
         <pet_bar>
             <pos>
-                <x>1050.7257080078</x>
-                <y>917.51879882812</y>
+                <x>1149.944946289</x>
+                <y>893.68756103515</y>
             </pos>
         </pet_bar>
         <points_bar>
@@ -438,8 +454,8 @@
         </points_bar>
         <scoreboard_bar>
             <pos>
-                <x>472.31097412109</x>
-                <y>780.34374237061</y>
+                <x>478.46408081054</x>
+                <y>748.05620574952</y>
             </pos>
         </scoreboard_bar>
         <subtarget_bar>
