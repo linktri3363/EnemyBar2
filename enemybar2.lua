@@ -1,11 +1,11 @@
 --[[
 Enhanced EnemyBar2 with HP Prediction, Smart Filtering, Profile System, and Kill Timer
-Version 2.5 - Limbus, TargetInfo and Debuffs modules
+Version 2.6 - Points module (PointWatch + Sortie muffin tracker)
 --]]
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.5.0'
+_addon.version = '2.6.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -24,6 +24,7 @@ require('targetinfo')
 require('pdif')
 require('petbar')
 require('debuffs')
+require('points')
 
 -- Aggro tracking scope. Loaded from settings.tracking (see defaults below)
 -- and applied by cachePartyMembers / scanClaimedMobs / the threat score.
@@ -292,6 +293,7 @@ function EnemyBar:initializeBars()
         TargetInfo:initialize(settings.targetinfo_bar)
         Pdif:initialize(settings.pdif_bar)
         Pet:initialize(settings.pet_bar)
+        Points:initialize(settings.points_bar)
 
         -- Windower draws images/texts in creation order, newest on top. The bars
         -- were just recreated (profile switch on job change, bar setting change,
@@ -801,6 +803,9 @@ function EnemyBar:handleCommand(c, ...)
             self:handleTrackingCommand(args)
         elseif c == 'pet' then
             Pet:handleCommand(args)
+        elseif c == 'pw' or c == 'points' or c == 'pointwatch' or c == 'muffins' then
+            if c == 'muffins' then table.insert(args, 1, 'muffins') end
+            Points:handleCommand(args)
         elseif c == 'limbus' or c == 'lh' then
             Limbus:handleCommand(args)
         elseif c == 'targetinfo' or c == 'ti' then
@@ -980,7 +985,7 @@ end
 
 function EnemyBar:showHelp()
     local helptext = {
-        'Enemy Bar Enhanced v2.5 - Command List:',
+        'Enemy Bar Enhanced v2.6 - Command List:',
         '1. profile/p [tank/healer/dps/support/list/auto] - Manage job profiles',
         '2. set/s [setting] [target/t/subtarget/st/focustarget/ft/aggro/a/all] [value] - Configure bars (//eb set for list)',
         '3. focustarget/ft/f [name/id/clear] - Set focus target',
@@ -994,8 +999,10 @@ function EnemyBar:showHelp()
         '11. pdif/pd [on/off/reset/status] - Are your hits at the pDIF cap? (//eb pdif help)',
         '12. gs install - Copy EB2-GearSwap.lua into GearSwap so your lua can use EB2 features',
         '13. pet [on/off/width <n>/size <n>] - Your pet\'s HP bar with TP and MP (replaces PetTP)',
+        '14. pw/points [help] - XP/merits/CP/EP rates, Dynamis, Abyssea and Sortie muffins (replaces PointWatch)',
         '',
-        'NEW in v2.3 - v2.5:',
+        'NEW in v2.3 - v2.6:',
+        '• Points: XP/CP/EP rates, Dynamis, Abyssea and Sortie muffins (formerly PointWatch)',
         '• Limbus chest tracker for Apollyon and Temenos (formerly LimbusHelper)',
         '• TargetInfo: target ID, hex ID and speed (formerly the TargetInfo addon)',
         '• Debuff icons with timers on the target bar (formerly the Debuffing addon)'
@@ -1185,6 +1192,10 @@ local function mainUpdate()
     if not ok then
         windower.add_to_chat(123, 'EnemyBar: pet bar update error - ' .. tostring(lerr))
     end
+    ok, lerr = pcall(Points.update, Points, EnemyBar.state.setup)
+    if not ok then
+        windower.add_to_chat(123, 'EnemyBar: Points update error - ' .. tostring(lerr))
+    end
     
     if EnemyBar.player_id then
         EnemyBar:scanClaimedMobs()
@@ -1358,7 +1369,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
         
         -- Modules first: the debuff icons sit on top of the target bar, so they
         -- must win the click (they only slide sideways along the bar)
-        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, TargetInfo, Pdif, Pet}) do
+        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, TargetInfo, Pdif, Pet, Points}) do
             if module:hover(x, y) then
                 dragged = {module = module, x = x, y = y}
                 return true
@@ -1400,6 +1411,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
             settings.targetinfo_bar.pos = {x=TargetInfo.x, y=TargetInfo.y}
             settings.pdif_bar.pos = {x=Pdif.x, y=Pdif.y}
             settings.pet_bar.pos = {x=Pet.x, y=Pet.y}
+            settings.points_bar.pos = {x=Points.x, y=Points.y}
             settings.debuff_details.pos = {x=DebuffDetails.x, y=DebuffDetails.y}
             settings:save()
             dragged = nil
@@ -1487,6 +1499,15 @@ local defaults = {
         font='Arial', font_size=12, info_font='Grammara', info_size=8,
         show=true
     },
+    points_bar = {
+        pos={x=500,y=50},
+        font='Grammara', font_size=0,   -- 0 = match the target bar's font size
+        show=true, layout='line',       -- 'line' or 'stack'
+        show_xp=true, show_merits=true, show_cp=true, show_ep=true,
+        show_sparks=false, show_accolades=false,
+        muffins='sortie',               -- 'sortie', 'always' or 'off'
+        muffin_msg=7238, muffin_total=0, muffin_record=0, muffin_run=0, muffin_run_start=0
+    },
     limbus_bar = {
         pos={x=150,y=500},
         font='Grammara', font_size=8, row_spacing=14,
@@ -1516,5 +1537,5 @@ end)
 EnemyBar:cachePartyMembers()
 
 -- Welcome message
-windower.add_to_chat(207, 'EnemyBar Enhanced v2.5 loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df) and pDIF (//eb pdif) included.')
+windower.add_to_chat(207, 'EnemyBar Enhanced v2.6 loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif) and Points (//eb pw) included.')
 windower.add_to_chat(207, 'Use //eb help for commands, //eb profile list for job profiles.')

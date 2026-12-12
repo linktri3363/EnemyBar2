@@ -1,4 +1,4 @@
-# EnemyBar Enhanced v2.5
+# EnemyBar Enhanced v2.6
 
 An advanced enemy tracking and threat management addon for Final Fantasy XI (Windower).
 
@@ -18,6 +18,7 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
 - **Limbus Chest Tracker** - Tracks the four treasure chests in Apollyon and Temenos (formerly the LimbusHelper addon)
 - **TargetInfo** - Target's ID, hex ID and movement speed (formerly the TargetInfo addon)
 - **Debuff Icons** - Your party's debuffs on the target, as icons with timers on the target bar (formerly the Debuffing addon)
+- **Points** - XP, merits, job points and exemplar points with per-hour rates, Dynamis timer, Abyssea lights, and a Sortie muffin (Gallimaufry) tracker (formerly PointWatch)
 
 ### Enhanced Tracking
 - **Threat Scoring** - Advanced algorithm considering distance, HP, enmity, and debuffs
@@ -40,6 +41,7 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
    - `limbus.lua` - Limbus chest tracker
    - `targetinfo.lua` - Target ID / hex ID / speed
    - `debuffs.lua`, `debuffs_bluemagic.lua` - Debuff tracking and icons
+   - `points.lua`, `points_data.lua` - Points and muffin tracker
    - `icons/buffs/` - Status effect icons
    - `settings.xml` - Configuration file
    - Image assets (bg_cap.png, bg_body.png, fg_body.png, etc.)
@@ -126,6 +128,47 @@ addon, so you can unload that one (`//lua u pettp`, and take it out of your auto
 | `//eb pet size <n>` | Name font size (default 12) |
 
 Move it in setup mode (`//eb setup`), like the other bars.
+
+## Points (XP, merits, JP, EP and muffins)
+
+One line of text, in EB2's bold outlined style, that replaces the PointWatch addon:
+
+- **XP** (only below level 99) with XP per hour
+- **Merits** (green when full). At 99 it shows your XP per hour here, since that is what earns merits
+- **JP** for your current job, with CP per hour (green at 500)
+- **ML** and exemplar points, with EP per hour (only once Master Levels are unlocked)
+- **Sparks** and **Accolades** (off by default)
+- **Dynamis**: time left and which time-extension granules you have (O = have, X = missing)
+- **Abyssea**: visitant time and your lights
+
+**Muffins (Gallimaufry).** Shown in Sortie, Leafallia, Ra'Kaznar Inner Court and Silver Knife:
+
+- **Muffins**: how many you hold
+- **Run**: muffins earned this Sortie run. The color goes red, orange, yellow, green, blue, then purple at 60,000
+- **Best**: your best run on this character
+
+When you leave Sortie, the chat log shows that run's haul, and the module tells you when a run beats your best.
+If you reload EB2 in the middle of a run, the run count picks up where it left off.
+
+The module only reads what the game already receives. It never sends anything to the server.
+So the muffin total shows `?` until you either earn muffins in Sortie or open the Currencies menu once.
+After that it is remembered. Spending muffins updates the total the next time you open the Currencies menu.
+
+| Command | What it does |
+|---|---|
+| `//eb pw on` / `off` / `toggle` | Show or hide the module |
+| `//eb pw xp` / `merits` / `cp` / `ep` / `sparks` / `accolades` `[on/off]` | Show or hide one part |
+| `//eb pw muffins always` / `sortie` / `off` | Where muffins show (default: Sortie and its home zones) |
+| `//eb muffins` | Muffins held, this run and best run |
+| `//eb pw muffins resetrun` / `resetbest` | Zero this run, or clear your best run |
+| `//eb pw line` / `stack` | Everything on one line, or one part per line |
+| `//eb pw size <n>` | Font size (0 = match the target bar) |
+| `//eb pw reset` | Reset the per-hour rates |
+
+Move it in setup mode (`//eb setup`), like the other bars. `//eb points` works the same as `//eb pw`.
+
+If you used PointWatch, unload it (`//lua u pointwatch`) and take it out of `scripts/init.txt`.
+PointWatch's custom format strings in its settings.xml are not used. Use the toggles above instead.
 
 ## Limbus Chest Tracker
 `//eb lh` and `//eb limbus` both work.
@@ -468,6 +511,8 @@ enemybar2/
 ├── bars.lua              - UI rendering system  
 ├── limbus.lua            - Limbus chest tracker
 ├── targetinfo.lua        - Target ID / hex ID / speed
+├── points.lua            - XP/merits/JP/EP, Dynamis, Abyssea, Sortie muffins
+├── points_data.lua       - Master Level table, Dynamis and Abyssea data
 ├── debuffs.lua           - Debuff tracking and icons
 ├── debuffs_bluemagic.lua - Blue magic data for debuff tracking
 ├── icons/buffs/          - Status effect icons (<buff id>.png)
@@ -485,7 +530,10 @@ enemybar2/
 
 ## Version History
 
-### v2.5 (Current)
+### v2.6 (Current)
+- Added the Points module: PointWatch's XP/merit/CP/EP readout with per-hour rates, Dynamis and Abyssea, plus a Sortie muffin (Gallimaufry) tracker with this run and best run. Passive only.
+
+### v2.5
 - Added debuff icons with timers on the target bar (tracking ported from the Debuffing addon)
 - Icons anchor to either end of the bar and slide sideways in setup mode
 - Details panel for Helix/Kaustra damage, elemental damage bonuses and elemental shots
@@ -517,6 +565,7 @@ enemybar2/
 **Limbus module**: Based on LimbusHelper by Kaius @ Bahamut and Linktri @ Asura  
 **TargetInfo module**: Based on TargetInfo by Arcon (Copyright © 2013-2017, Windower; BSD 3-clause license)  
 **Debuffs module**: Tracking from Debuffing (Xathe's Debuffed, Auk's Debuffing, Nsane's overhaul, maintained by Linktri; BSD 3-clause, see `licenses/Debuffing-LICENSE.txt`)  
+**Points module**: Based on PointWatch by Byrthnoth (Copyright (c) 2014; BSD 3-clause, see `licenses/PointWatch-LICENSE.txt`); muffin tracking idea from Gallionaire by Staticvoid  
 **Status icons**: From XivParty's assets, which credit KenshiDRK's partybuffs  
 **Framework**: Windower 4 for Final Fantasy XI
 
