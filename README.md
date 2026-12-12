@@ -1,4 +1,4 @@
-# EnemyBar Enhanced v2.6
+# EnemyBar Enhanced v2.7
 
 An advanced enemy tracking and threat management addon for Final Fantasy XI (Windower).
 
@@ -18,6 +18,7 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
 - **Limbus Chest Tracker** - Tracks the four treasure chests in Apollyon and Temenos (formerly the LimbusHelper addon)
 - **TargetInfo** - Target's ID, hex ID and movement speed (formerly the TargetInfo addon)
 - **Debuff Icons** - Your party's debuffs on the target, as icons with timers on the target bar (formerly the Debuffing addon)
+- **Gil** - Your current gil with a coin icon, movable like the other modules (formerly giltracker)
 - **Points** - XP, merits, job points and exemplar points with per-hour rates, Dynamis timer, Abyssea lights, and a Sortie muffin (Gallimaufry) tracker (formerly PointWatch)
 
 ### Enhanced Tracking
@@ -318,6 +319,27 @@ matches the target bar's font size and follows it if that changes.
 If you used the standalone TargetInfo addon, unload it (`//lua unload targetinfo`) and remove it from
 `scripts/init.txt`.
 
+## Gil
+
+Shows your current gil next to a coin icon, in EB2's bold outlined text. It starts in the bottom-right
+corner; drag it anywhere in `//eb setup` (grab the coin or the number), and its position is saved.
+
+```
+//eb gil on / off            Show or hide it
+//eb gil sep <comma|period|space|none|character>   Thousands separator (default comma)
+//eb gil hidekey [on/off]    Scroll Lock hides and shows it, as in giltracker (on by default)
+//eb gil size <n>            Font size; 0 (the default) matches the target bar
+//eb gil reset               Put it back in the bottom-right corner
+```
+
+It hides during cutscenes and while logged out, and updates within a second when your gil changes.
+Settings (`gil_bar` in `data/settings.xml`): `pos`, `font`, `font_size`, `show`, `separator`, `hide_key`.
+
+**Coming from giltracker:** unload it (`//lua unload giltracker`) and remove it from `scripts/init.txt`.
+giltracker anchored its text to the bottom-right corner and left it draggable. Windower's drag handling
+gets that kind of text wrong, so a click could throw the number off-screen (and save it there) while the
+coin stayed put. In EB2 nothing moves except in `//eb setup`, and the coin always moves with the number.
+
 ## pDIF (are your hits at the cap?)
 
 Shows whether your melee damage on your current target is hitting the **pDIF cap**, worked out from
@@ -518,6 +540,7 @@ enemybar2/
 ├── targetinfo.lua        - Target ID / hex ID / speed
 ├── points.lua            - XP/merits/JP/EP, Dynamis, Abyssea, Sortie muffins
 ├── points_data.lua       - Master Level table, Dynamis and Abyssea data
+├── gil.lua               - Gil display (icons/gil.png)
 ├── debuffs.lua           - Debuff tracking and icons
 ├── debuffs_bluemagic.lua - Blue magic data for debuff tracking
 ├── icons/buffs/          - Status effect icons (<buff id>.png)
@@ -535,7 +558,10 @@ enemybar2/
 
 ## Version History
 
-### v2.6 (Current)
+### v2.7 (Current)
+- Added the Gil module (from giltracker): gil with a coin icon, draggable in setup mode, hidden in cutscenes, optional Scroll Lock hide key. Fixes giltracker's display vanishing after a click.
+
+### v2.6
 - Added the Points module: PointWatch's XP/merit/CP/EP readout with per-hour rates, Dynamis and Abyssea, plus a Sortie muffin (Gallimaufry) tracker with this run and best run. Passive only.
 
 ### v2.5
@@ -571,6 +597,7 @@ enemybar2/
 **TargetInfo module**: Based on TargetInfo by Arcon (Copyright © 2013-2017, Windower; BSD 3-clause license)  
 **Debuffs module**: Tracking from Debuffing (Xathe's Debuffed, Auk's Debuffing, Nsane's overhaul, maintained by Linktri; BSD 3-clause, see `licenses/Debuffing-LICENSE.txt`)  
 **Points module**: Based on PointWatch by Byrthnoth (Copyright (c) 2014; BSD 3-clause, see `licenses/PointWatch-LICENSE.txt`); muffin tracking idea from Gallionaire by Staticvoid  
+**Gil module**: Based on giltracker by sylandro (Copyright © 2017; BSD 3-clause, see `licenses/giltracker-LICENSE.txt`), including its coin icon  
 **Status icons**: From XivParty's assets, which credit KenshiDRK's partybuffs  
 **Framework**: Windower 4 for Final Fantasy XI
 
