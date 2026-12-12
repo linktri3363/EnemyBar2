@@ -134,6 +134,11 @@ function ActionTracker:handleActionPacket(id, data)
                 self:trackDebuffs(ai)
                 self:handleActionAlerts(ai)
                 if Pdif then Pdif:handleAction(ai) end
+                if Scoreboard then
+                    -- Own guard: a Scoreboard problem must not stop enmity/alerts/pDIF
+                    local ok, serr = pcall(Scoreboard.handleAction, Scoreboard, ai)
+                    if not ok then windower.add_to_chat(123, 'EnemyBar: Scoreboard parse error - ' .. tostring(serr)) end
+                end
             end
         elseif id == 0x029 then
             self:handleStatusPacket(data)

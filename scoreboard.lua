@@ -1,0 +1,958 @@
+--[[
+    Scoreboard module for EnemyBar2 (based on Scoreboard by Suji / Jerry Hebert,
+    Copyright (c) 2013-2014, BSD 3-clause license; see licenses/scoreboard-LICENSE.txt).
+
+    Live damage meter for your alliance: one EB2-style bar per player, filled to their share of the
+    top damage, with total damage, percent and DPS. Draggable in //eb setup like the other modules,
+    with an optional dark box behind it (same steps as SkillchainsPlus: off/10/25/50/75/100%).
+
+    Changes from the standalone addon:
+      * Reads EB2's already-parsed action packets (no second packet decode, no 'actions' library).
+      * Parses the alliance even while you're not engaged (support jobs hanging back). The DPS clock
+        runs while anyone in the alliance, or their pet, is engaged.
+      * Drain/Aspir-style HP drains on the mob count as damage.
+      * Weapon skill stats keep a count and a sum instead of every hit, so memory doesn't grow
+        over a long session.
+      * 'off' stops all work; 'hide' keeps parsing with the display hidden.
+
+    Commands: //eb sb help
+]]
+
+local texts  = require('texts')
+local images = require('images')
+local files  = require('files')
+
+-- ---------------------------------------------------------------------------
+-- Constants
+-- ---------------------------------------------------------------------------
+local STROKE    = {width = 2, alpha = 180, red = 50, green = 50, blue = 50}
+local BOX_STEPS = {0, 10, 25, 50, 75, 100}
+local BOX_PAD   = 6
+local BOX_NAME  = 'eb2_scoreboard_box'
+local REDRAW_INTERVAL = 0.5     -- seconds between display rebuilds
+local ALLY_REFRESH    = 1.0     -- seconds between alliance list rebuilds
+
+local DEFAULT_CFG = {
+    pos = {x = 500, y = 100},
+    width = 300, font = 'Arial', font_size = 10,
+    show = true,            -- false = module off (no parsing, nothing drawn)
+    hidden = false,         -- true = keep parsing, don't draw
+    numplayers = 8,
+    box = 0, box_autohide = false,
+    pets = 'combine',       -- 'combine' (one "Pets" row), 'owner' (credit the owner), 'separate'
+    compact_sc = false,
+    fellow = true,
+    alli_dps = true,
+    reset_filters = true,
+    one_per_line = false,
+}
+
+local COLORS = {
+    self  = {255, 200,  80},
+    other = { 80, 140, 220},
+    pet   = { 40, 150, 120},
+    sc    = {170, 110, 230},
+}
+
+-- Message IDs (from Windower's actions library) where the target loses HP.
+local TARGET_LOSES_HP = S{
+    1, 2, 67, 77, 110, 157, 163, 185, 196, 197, 223, 229, 252, 264, 265,
+    288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299, 300, 301, 302,
+    317, 352, 353, 379, 419, 522, 576, 577, 648, 650, 732, 767, 768,
+}
+-- The actor drains HP from the target (Drain, Absorb-type added effects...): the mob loses HP.
+local ACTOR_STEALS_HP = S{161, 187, 227, 274, 281}
+-- The target recovers HP (e.g. absorbed an element): counts as negative damage.
+local TARGET_GAINS_HP = S{
+    7, 24, 102, 103, 238, 263, 306, 318, 357, 367, 373, 382, 384,
+    385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398,
+    539, 587, 606, 651, 769, 770,
+}
+-- Spikes: the attacker loses HP.
+local SPIKE_DAMAGE = S{33, 44, 536}
+-- Added-effect messages that mean a skillchain.
+local SKILLCHAIN = S{
+    196, 223, 288, 289, 290, 291, 292, 293, 294, 295, 296, 297, 298, 299,
+    300, 301, 302, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395,
+    396, 397, 398, 732, 767, 768, 769, 770,
+}
+local RANGED_HIT = S{157, 352, 576, 577}
+
+local CHATMODES = S{'s', 'l', 'l2', 'p', 't', 'say', 'linkshell', 'linkshell2', 'party', 'tell', 'echo'}
+local TELLMODES = S{'t', 'tell'}
+
+-- name, kind ('avg' | 'pct' | 'range'), title
+local STATS = {
+    {'mavg',       'avg',   'Melee Non-Crit. Avg. Damage'},
+    {'mrange',     'range', 'Melee Non-Crit. Range'},
+    {'critavg',    'avg',   'Melee Crit. Avg. Damage'},
+    {'critrange',  'range', 'Melee Crit. Range'},
+    {'ravg',       'avg',   'Ranged Non-Crit. Avg. Damage'},
+    {'rrange',     'range', 'Ranged Non-Crit. Range'},
+    {'rcritavg',   'avg',   'Ranged Crit. Avg. Damage'},
+    {'rcritrange', 'range', 'Ranged Crit. Range'},
+    {'acc',        'pct',   'Accuracy'},
+    {'racc',       'pct',   'Ranged Accuracy'},
+    {'crit',       'pct',   'Melee Crit. Rate'},
+    {'rcrit',      'pct',   'Ranged Crit. Rate'},
+    {'wsavg',      'avg',   'WS Average'},
+    {'wsacc',      'pct',   'WS Accuracy'},
+}
+local STAT_INFO = {}
+for _, s in ipairs(STATS) do STAT_INFO[s[1]] = {kind = s[2], title = s[3]} end
+
+Scoreboard = {
+    cfg = nil, x = 0, y = 0,
+    db = {},                -- db[mob_name][actor_name] = record
+    filters = {},           -- lowercase Lua patterns
+    clock = {seconds = 0, prev = 0, active = false},
+    allies = {},            -- [mob id] = {name = ..., owner = owner name or nil}
+    allies_at = -1,
+    mob_names = {},         -- [mob id] = name (cleared on zone)
+    last_tick = -1e9,
+    last_draw = -1e9,
+    rows = {},              -- display rows: {bg, fg, name, total, pct, dps}
+    shown = false,
+}
+
+local function say(msg, col) windower.add_to_chat(col or 207, 'EnemyBar Scoreboard: ' .. msg) end
+
+local function now() return os.clock() end
+
+-- ---------------------------------------------------------------------------
+-- Data
+-- ---------------------------------------------------------------------------
+local function new_record(name)
+    return {
+        damage = 0,
+        m_hits = 0, m_sum = 0, m_min = math.huge, m_max = 0, m_miss = 0,
+        m_crits = 0, mc_sum = 0, mc_min = math.huge, mc_max = 0,
+        r_hits = 0, r_sum = 0, r_min = math.huge, r_max = 0, r_miss = 0,
+        r_crits = 0, rc_sum = 0, rc_min = math.huge, rc_max = 0,
+        ws_count = 0, ws_sum = 0, ws_miss = 0,
+        is_sc = name:match('^Skillchain %(') ~= nil or name:match('^SC:') ~= nil,
+    }
+end
+
+function Scoreboard:record(mob, actor)
+    local per_mob = self.db[mob]
+    if not per_mob then per_mob = {}; self.db[mob] = per_mob end
+    local r = per_mob[actor]
+    if not r then r = new_record(actor); per_mob[actor] = r end
+    return r
+end
+
+local function add_hit(r, prefix, d)
+    r[prefix .. '_sum'] = r[prefix .. '_sum'] + d
+    r[prefix .. '_min'] = math.min(r[prefix .. '_min'], d)
+    r[prefix .. '_max'] = math.max(r[prefix .. '_max'], d)
+    r.damage = r.damage + d
+end
+
+function Scoreboard:isEmpty() return next(self.db) == nil end
+
+function Scoreboard:mobPasses(mob)
+    if #self.filters == 0 then return true end
+    local name = mob:lower()
+    for _, pat in ipairs(self.filters) do
+        local ok, found = pcall(string.find, name, pat)
+        if ok and found then return true end
+    end
+    return false
+end
+
+-- Damage per actor across the mobs that pass the filters: sorted {name, damage} list and the total.
+function Scoreboard:damageTable()
+    local per = {}
+    for mob, actors in pairs(self.db) do
+        if self:mobPasses(mob) then
+            for name, r in pairs(actors) do per[name] = (per[name] or 0) + r.damage end
+        end
+    end
+    local list, total = {}, 0
+    for name, dmg in pairs(per) do
+        list[#list + 1] = {name, dmg}
+        total = total + dmg
+    end
+    table.sort(list, function(a, b) return a[2] > b[2] end)
+    return list, total
+end
+
+-- Returns {name = {value, samples}} (or {min, max} for ranges), merged across filtered mobs.
+function Scoreboard:queryStat(stat, player)
+    if player and player:match('^%a+$') then player = player:sub(1, 1):upper() .. player:sub(2):lower() end
+
+    local merged = {}
+    for mob, actors in pairs(self.db) do
+        if self:mobPasses(mob) then
+            for name, r in pairs(actors) do
+                if (player and name == player) or (not player and not r.is_sc) then
+                    local m = merged[name]
+                    if not m then m = new_record(name); merged[name] = m end
+                    for k, v in pairs(r) do
+                        if type(v) == 'number' then
+                            if k:match('_min$') then m[k] = math.min(m[k], v)
+                            elseif k:match('_max$') then m[k] = math.max(m[k], v)
+                            else m[k] = m[k] + v end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    local function avg(sum, n) return n > 0 and {sum / n, n} or {0, 0} end
+    local function range(mn, mx) return {mn ~= math.huge and mn or mx, mx} end
+    local function rate(good, n) return n > 0 and {good / n, n} or {0, 0} end
+
+    local out = {}
+    for name, m in pairs(merged) do
+        local v
+        if     stat == 'mavg'       then v = avg(m.m_sum, m.m_hits)
+        elseif stat == 'mrange'     then v = range(m.m_min, m.m_max)
+        elseif stat == 'critavg'    then v = avg(m.mc_sum, m.m_crits)
+        elseif stat == 'critrange'  then v = range(m.mc_min, m.mc_max)
+        elseif stat == 'ravg'       then v = avg(m.r_sum, m.r_hits)
+        elseif stat == 'rrange'     then v = range(m.r_min, m.r_max)
+        elseif stat == 'rcritavg'   then v = avg(m.rc_sum, m.r_crits)
+        elseif stat == 'rcritrange' then v = range(m.rc_min, m.rc_max)
+        elseif stat == 'acc'        then v = rate(m.m_hits + m.m_crits, m.m_hits + m.m_crits + m.m_miss)
+        elseif stat == 'racc'       then v = rate(m.r_hits + m.r_crits, m.r_hits + m.r_crits + m.r_miss)
+        elseif stat == 'crit'       then v = rate(m.m_crits, m.m_hits + m.m_crits)
+        elseif stat == 'rcrit'      then v = rate(m.r_crits, m.r_hits + m.r_crits)
+        elseif stat == 'wsavg'      then v = avg(m.ws_sum, m.ws_count)
+        elseif stat == 'wsacc'      then v = rate(m.ws_count, m.ws_count + m.ws_miss)
+        end
+        out[name] = v
+    end
+    return out
+end
+
+function Scoreboard:reset()
+    self.db = {}
+    self.clock = {seconds = 0, prev = 0, active = false}
+    if self.cfg and self.cfg.reset_filters then self.filters = {} end
+    self.last_draw = -1e9
+end
+
+-- ---------------------------------------------------------------------------
+-- Alliance
+-- ---------------------------------------------------------------------------
+function Scoreboard:refreshAllies()
+    local allies = {}
+    local party = windower.ffxi.get_party() or {}
+    for _, member in pairs(party) do
+        if type(member) == 'table' and member.mob then
+            allies[member.mob.id] = {name = member.mob.name, mob = member.mob}
+            local pi = member.mob.pet_index
+            if pi and pi > 0 then
+                local pet = windower.ffxi.get_mob_by_index(pi)
+                if pet then allies[pet.id] = {name = pet.name, owner = member.mob.name, mob = pet} end
+            end
+        end
+    end
+    if self.cfg and self.cfg.fellow then
+        local fellow = windower.ffxi.get_mob_by_target('ft')
+        if fellow then allies[fellow.id] = {name = fellow.name, mob = fellow} end
+    end
+    self.allies, self.allies_at = allies, now()
+end
+
+function Scoreboard:ally(id)
+    local a = self.allies[id]
+    -- A pet summoned since the last refresh won't be listed yet: refresh early on a miss.
+    if not a and now() - self.allies_at > 0.25 then
+        self:refreshAllies()
+        a = self.allies[id]
+    end
+    return a
+end
+
+-- Row label for an ally (pets per the 'pets' setting).
+function Scoreboard:actorName(a)
+    if not a.owner then return a.name end
+    local mode = self.cfg and self.cfg.pets or 'combine'
+    if mode == 'owner' then return a.owner end
+    if mode == 'separate' then return a.name:sub(1, 8) .. ' (' .. a.owner:sub(1, 3) .. ')' end
+    return 'Pets'
+end
+
+function Scoreboard:mobName(id)
+    local name = self.mob_names[id]
+    if not name then
+        local mob = windower.ffxi.get_mob_by_id(id)
+        name = mob and mob.name
+        if name then self.mob_names[id] = name end
+    end
+    return name
+end
+
+function Scoreboard:anyoneEngaged()
+    local player = windower.ffxi.get_player()
+    if not player then return false end
+    if player.in_combat then return true end
+    for _, a in pairs(self.allies) do
+        local mob = a.mob and windower.ffxi.get_mob_by_id(a.mob.id)
+        if mob and mob.status == 1 then return true end
+    end
+    return false
+end
+
+-- ---------------------------------------------------------------------------
+-- Parsing: called by EB2's ActionTracker with windower.packets.parse_action() output
+-- ---------------------------------------------------------------------------
+local function credit_hp(self, mob, actor, msg, param)
+    if not param or param == 0 then return end
+    local sign = (TARGET_LOSES_HP:contains(msg) or ACTOR_STEALS_HP:contains(msg)) and 1
+              or TARGET_GAINS_HP:contains(msg) and -1
+    if sign then
+        local r = self:record(mob, actor)
+        r.damage = r.damage + sign * param
+    end
+end
+
+function Scoreboard:handleAction(ai)
+    if not ai or not ai.targets or not self.cfg or not self.cfg.show then return end
+    if now() - self.allies_at > ALLY_REFRESH then self:refreshAllies() end
+
+    local actor_ally = self:ally(ai.actor_id)
+
+    for _, target in ipairs(ai.targets) do
+        local target_ally = self.allies[target.id]
+
+        if actor_ally and not target_ally then
+            -- Alliance hitting a mob
+            local mob = self:mobName(target.id)
+            if mob then
+                local actor = self:actorName(actor_ally)
+                for _, a in ipairs(target.actions or {}) do
+                    local msg, p = a.message, a.param or 0
+                    if msg == 1 then
+                        local r = self:record(mob, actor); r.m_hits = r.m_hits + 1; add_hit(r, 'm', p)
+                    elseif msg == 67 then
+                        local r = self:record(mob, actor); r.m_crits = r.m_crits + 1; add_hit(r, 'mc', p)
+                    elseif msg == 15 or msg == 63 then
+                        local r = self:record(mob, actor); r.m_miss = r.m_miss + 1
+                    elseif msg == 353 then
+                        local r = self:record(mob, actor); r.r_crits = r.r_crits + 1; add_hit(r, 'rc', p)
+                    elseif RANGED_HIT:contains(msg) then
+                        local r = self:record(mob, actor); r.r_hits = r.r_hits + 1; add_hit(r, 'r', p)
+                    elseif msg == 354 then
+                        local r = self:record(mob, actor); r.r_miss = r.r_miss + 1
+                    elseif msg == 188 then
+                        local r = self:record(mob, actor); r.ws_miss = r.ws_miss + 1
+                    elseif ai.category == 3 and (ai.param or 0) <= 256 and TARGET_LOSES_HP:contains(msg) then
+                        -- Weapon skill (category 3, ids 1-256; higher ids are monster abilities)
+                        local r = self:record(mob, actor)
+                        r.ws_count, r.ws_sum, r.damage = r.ws_count + 1, r.ws_sum + p, r.damage + p
+                    elseif msg == 802 then
+                        -- Siren's Hysteric Assault (HP drain)
+                        local r = self:record(mob, actor); r.damage = r.damage + p
+                    else
+                        credit_hp(self, mob, actor, msg, p)
+                    end
+
+                    -- Added effects (enspells, skillchains...)
+                    local am = a.add_effect_message
+                    if am and am ~= 0 then
+                        local add_actor = actor
+                        if SKILLCHAIN:contains(am) then
+                            add_actor = self.cfg.compact_sc and ('SC:' .. actor:sub(1, 13))
+                                                            or ('Skillchain (' .. actor:sub(1, 3) .. ')')
+                        end
+                        credit_hp(self, mob, add_actor, am, a.add_effect_param)
+                    end
+                end
+            end
+        elseif target_ally and not actor_ally then
+            -- A mob hit an ally that has spikes up: the spike damage is the ally's
+            local mob = self:mobName(ai.actor_id)
+            if mob then
+                for _, a in ipairs(target.actions or {}) do
+                    local sm = a.spike_effect_message
+                    if sm and SPIKE_DAMAGE:contains(sm) and (a.spike_effect_param or 0) ~= 0 then
+                        local r = self:record(mob, self:actorName(target_ally))
+                        r.damage = r.damage + a.spike_effect_param
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- DPS clock
+-- ---------------------------------------------------------------------------
+function Scoreboard:tickClock()
+    local c = self.clock
+    if self:anyoneEngaged() then
+        local t = os.time()
+        if c.prev == 0 then c.prev = t end
+        c.seconds = c.seconds + (t - c.prev)
+        c.prev = t
+        c.active = true
+    else
+        c.active, c.prev = false, 0
+    end
+end
+
+local function clock_string(seconds)
+    local h = math.floor(seconds / 3600)
+    local m = math.floor(seconds % 3600 / 60)
+    local s = seconds % 60
+    return (h > 0 and h .. 'h' or '') .. (m > 0 and m .. 'm' or '') .. s .. 's'
+end
+
+-- ---------------------------------------------------------------------------
+-- Display
+-- ---------------------------------------------------------------------------
+local function new_text(cfg, scale)
+    return texts.new('', {
+        pos = {x = 0, y = 0},
+        text = {size = math.floor(cfg.font_size * (scale or 1) + 0.5), font = cfg.font,
+                red = 235, green = 235, blue = 235, stroke = STROKE},
+        flags = {bold = true, draggable = false, italic = false},
+        bg = {visible = false},
+    })
+end
+
+local function new_image(file, w, h, rgb, alpha)
+    return images.new({
+        pos = {x = 0, y = 0},
+        visible = false,
+        color = {alpha = alpha, red = rgb[1], green = rgb[2], blue = rgb[3]},
+        size = {width = w, height = h},
+        texture = {path = windower.addon_path .. file, fit = true},
+        repeatable = {x = 1, y = 1},
+        draggable = false,
+    })
+end
+
+local function format_int(n)
+    local s = tostring(math.floor(n + 0.5))
+    local k
+    repeat s, k = s:gsub('^(-?%d+)(%d%d%d)', '%1,%2') until k == 0
+    return s
+end
+
+function Scoreboard:destroyDisplay()
+    if self.box_made then windower.prim.delete(BOX_NAME); self.box_made = false end
+    for _, e in ipairs(self.elements or {}) do e:destroy() end
+    self.elements, self.rows, self.header, self.footer, self.labels = {}, {}, nil, nil, nil
+    self.shown = false
+end
+
+function Scoreboard:initialize(cfg)
+    self:destroyDisplay()
+    if not cfg then return end
+    for k, v in pairs(DEFAULT_CFG) do if cfg[k] == nil then cfg[k] = v end end
+    self.cfg = cfg
+    self.x, self.y = cfg.pos.x or 0, cfg.pos.y or 0
+
+    local fs = cfg.font_size
+    self.row_h  = fs + 8
+    self.head_h = math.floor(fs * 3.2 + 0.5)    -- status line + column labels
+
+    -- Box first so it draws underneath everything else
+    windower.prim.create(BOX_NAME)
+    windower.prim.set_color(BOX_NAME, 0, 10, 10, 20)
+    windower.prim.set_visibility(BOX_NAME, false)
+    self.box_made, self.box_shown = true, false
+
+    self.header = new_text(cfg, 0.9)
+    self.labels = {total = new_text(cfg, 0.8), pct = new_text(cfg, 0.8), dps = new_text(cfg, 0.8)}
+    self.labels.total:text('Total'); self.labels.pct:text('Pct'); self.labels.dps:text('DPS')
+    self.elements = {self.header, self.labels.total, self.labels.pct, self.labels.dps}
+    for i = 1, cfg.numplayers do
+        local row = {
+            bg    = new_image('bg_body.png', cfg.width, self.row_h - 2, {0, 0, 0}, 170),
+            fg    = new_image('fg_body.png', cfg.width, self.row_h - 2, COLORS.other, 220),
+            name  = new_text(cfg),
+            total = new_text(cfg),
+            pct   = new_text(cfg),
+            dps   = new_text(cfg),
+        }
+        self.rows[i] = row
+        for _, k in ipairs({'bg', 'fg', 'name', 'total', 'pct', 'dps'}) do table.insert(self.elements, row[k]) end
+    end
+    self.footer = new_text(cfg, 0.9)
+    table.insert(self.elements, self.footer)
+    self.last_draw = -1e9
+end
+
+function Scoreboard:boxOpacity()
+    local v = tonumber(self.cfg and self.cfg.box) or 0
+    return math.max(0, math.min(100, v))
+end
+
+function Scoreboard:hide()
+    for _, e in ipairs(self.elements or {}) do e:hide() end
+    if self.box_made and self.box_shown then windower.prim.set_visibility(BOX_NAME, false); self.box_shown = false end
+    self.shown = false
+end
+
+-- Places and fills the display. lines = {{name, damage, total_damage, kind}}, header and footer strings.
+function Scoreboard:draw(header, lines, footer)
+    local cfg, fs = self.cfg, self.cfg.font_size
+    local x, y, w = self.x, self.y, cfg.width
+    local text_dy = math.floor((self.row_h - 2 - fs * 1.35) / 2)
+    -- Column x positions, measured from the bar's right edge
+    local dps_x   = x + w - math.floor(fs * 4.6)
+    local pct_x   = dps_x - math.floor(fs * 4.4)
+    local total_x = pct_x - math.floor(fs * 6.0)
+
+    self.header:text(header)
+    self.header:pos(x, y)
+    self.header:show()
+    local label_y = y + math.floor(fs * 1.6 + 0.5)
+    self.labels.total:pos(total_x, label_y); self.labels.pct:pos(pct_x, label_y); self.labels.dps:pos(dps_x, label_y)
+    for _, l in pairs(self.labels) do if #lines > 0 then l:show() else l:hide() end end
+
+    local top = lines[1] and lines[1][2] or 0
+    local ry = y + self.head_h
+    for i, row in ipairs(self.rows) do
+        local l = lines[i]
+        if l then
+            local frac = (top > 0 and l[2] > 0) and math.min(1, l[2] / top) or 0
+            local c = COLORS[l[4]] or COLORS.other
+            row.bg:pos(x, ry); row.bg:show()
+            row.fg:color(c[1], c[2], c[3])
+            row.fg:size(math.max(1, math.floor(w * frac + 0.5)), self.row_h - 2)
+            row.fg:pos(x, ry)
+            if frac > 0 then row.fg:show() else row.fg:hide() end
+            row.name:text(l[1]);                      row.name:pos(x + 4, ry + text_dy)
+            row.total:text(format_int(l[2]));         row.total:pos(total_x, ry + text_dy)
+            row.pct:text(l[3] > 0 and ('%.1f%%'):format(100 * l[2] / l[3]) or '0%'); row.pct:pos(pct_x, ry + text_dy)
+            row.dps:text(l[5]);                       row.dps:pos(dps_x, ry + text_dy)
+            row.name:show(); row.total:show(); row.pct:show(); row.dps:show()
+            ry = ry + self.row_h
+        else
+            row.bg:hide(); row.fg:hide(); row.name:hide(); row.total:hide(); row.pct:hide(); row.dps:hide()
+        end
+    end
+
+    if footer then
+        self.footer:text(footer)
+        self.footer:pos(x, ry + 2)
+        self.footer:show()
+    else
+        self.footer:hide()
+    end
+
+    -- Box: a fixed size (room for every row and the footer) so it doesn't jump around
+    local opacity = self:boxOpacity()
+    local idle = #lines == 0
+    if opacity > 0 and not (cfg.box_autohide and idle) then
+        local h = self.head_h + cfg.numplayers * self.row_h + math.floor(fs * 1.9 + 0.5) + 2
+        windower.prim.set_position(BOX_NAME, x - BOX_PAD, y - BOX_PAD)
+        windower.prim.set_size(BOX_NAME, w + 2 * BOX_PAD, h + 2 * BOX_PAD)
+        windower.prim.set_color(BOX_NAME, math.floor(255 * opacity / 100 + 0.5), 10, 10, 20)
+        if not self.box_shown then windower.prim.set_visibility(BOX_NAME, true); self.box_shown = true end
+    elseif self.box_shown then
+        windower.prim.set_visibility(BOX_NAME, false); self.box_shown = false
+    end
+    self.shown = true
+end
+
+function Scoreboard:filterString()
+    if #self.filters == 0 then return 'All' end
+    return table.concat(self.filters, ', ')
+end
+
+function Scoreboard:dpsString(dmg)
+    return self.clock.seconds > 0 and ('%.1f'):format(dmg / self.clock.seconds) or '-'
+end
+
+function Scoreboard:rowKind(name)
+    local me = windower.ffxi.get_player()
+    if me and name == me.name then return 'self' end
+    if name:match('^Skillchain %(') or name:match('^SC:') then return 'sc' end
+    if name == 'Pets' or name:match('%(%a%a%a%)$') then return 'pet' end
+    return 'other'
+end
+
+function Scoreboard:render(setup_mode)
+    local header, lines, footer
+    if setup_mode then
+        header = 'Scoreboard   DPS: Active (2m14s)   Mobs: All'
+        local sample = {{'Yourname', 48211, 'self'}, {'Partymember', 39550, 'other'}, {'Pets', 12804, 'pet'},
+                        {'Skillchain (You)', 9120, 'sc'}}
+        local total = 109685
+        lines = {}
+        for i, s in ipairs(sample) do
+            if i > self.cfg.numplayers then break end
+            lines[i] = {s[1], s[2], total, s[3], ('%.1f'):format(s[2] / 134)}
+        end
+        footer = self.cfg.alli_dps and ('Alliance DPS  %.1f'):format(total / 134) or nil
+    else
+        local c = self.clock
+        local status = c.active and 'Active' or 'Paused'
+        if c.active or c.seconds > 1 then status = status .. ' (' .. clock_string(c.seconds) .. ')' end
+        header = 'Scoreboard   DPS: ' .. status .. '   Mobs: ' .. self:filterString()
+
+        local list, total = self:damageTable()
+        lines = {}
+        for i, v in ipairs(list) do
+            if i > self.cfg.numplayers then break end
+            lines[i] = {v[1], v[2], total, self:rowKind(v[1]), self:dpsString(v[2])}
+        end
+        if #lines == 0 then
+            footer = 'Waiting for results...'
+        elseif self.cfg.alli_dps and c.seconds > 0 then
+            footer = ('Alliance DPS  %.1f'):format(total / c.seconds)
+        end
+    end
+    self:draw(header, lines, footer)
+end
+
+-- Called from EB2's main update loop (every frame)
+function Scoreboard:update(setup_mode)
+    if not self.header then
+        if settings and not settings.scoreboard_bar then settings.scoreboard_bar = DEFAULT_CFG end
+        self:initialize(settings and settings.scoreboard_bar or DEFAULT_CFG)
+    end
+    if not self.header or not self.cfg then return end
+
+    if not self.cfg.show then
+        if self.shown then self:hide() end
+        return
+    end
+
+    local t = now()
+    if t - self.last_tick >= REDRAW_INTERVAL then
+        self.last_tick = t
+        if now() - self.allies_at > ALLY_REFRESH then self:refreshAllies() end
+        self:tickClock()
+    end
+
+    local info = windower.ffxi.get_info()
+    if not setup_mode and (self.cfg.hidden or not info or not info.logged_in
+                           or (EnemyBar and EnemyBar.state and EnemyBar.state.in_cs)) then
+        if self.shown then self:hide() end
+        return
+    end
+
+    if setup_mode ~= self.was_setup or not self.shown or t - self.last_draw >= REDRAW_INTERVAL then
+        self.was_setup, self.last_draw = setup_mode, t
+        self:render(setup_mode)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Dragging (EB2 setup mode)
+-- ---------------------------------------------------------------------------
+function Scoreboard:hover(x, y)
+    if not self.shown or not self.header then return false end
+    if self.header:hover(x, y) then return true end
+    for _, row in ipairs(self.rows) do
+        if row.bg:visible() and row.bg:hover(x, y) then return true end
+    end
+    return false
+end
+
+function Scoreboard:move(x, y)
+    self.x, self.y = x, y
+    if self.cfg then self.cfg.pos = {x = x, y = y} end
+    self.last_draw = -1e9
+end
+
+-- ---------------------------------------------------------------------------
+-- Chat reports
+-- ---------------------------------------------------------------------------
+-- Wraps elements into lines that fit an FFXI chat line.
+local function wrap(elements, header, one_per_line)
+    if one_per_line then
+        local lines = {header}
+        for _, e in ipairs(elements) do lines[#lines + 1] = e end
+        return lines
+    end
+    local lines, cur, len = {}, {}, #header
+    for _, e in ipairs(elements) do
+        if #cur > 0 and len + #e + 2 > 120 then
+            lines[#lines + 1] = table.concat(cur, ', ')
+            cur, len = {}, 0
+        end
+        cur[#cur + 1] = e
+        len = len + #e + 2
+    end
+    if #cur > 0 then lines[#lines + 1] = table.concat(cur, ', ') end
+    if #lines > 0 then lines[1] = header .. lines[1] end
+    return lines
+end
+
+local function send_lines(lines, chatmode, tell_target)
+    if #lines == 0 then return end
+    local prefix = 'input '
+    if chatmode then
+        prefix = prefix .. '/' .. chatmode .. ' '
+        if tell_target then prefix = prefix .. tell_target .. ' ' end
+    end
+    local cmds = {}
+    for _, l in ipairs(lines) do cmds[#cmds + 1] = prefix .. l end
+    -- The wait keeps the game from dropping lines sent too quickly
+    windower.send_command(table.concat(cmds, '; wait 1.2; '))
+end
+
+function Scoreboard:reportSummary(chatmode, tell_target)
+    local list, total = self:damageTable()
+    if #list == 0 or total <= 0 then say('No damage to report yet.') return end
+    local elements = {}
+    for _, v in ipairs(list) do
+        elements[#elements + 1] = ('%s %d(%.1f%%)'):format(v[1], math.floor(v[2] + 0.5), 100 * v[2] / total)
+    end
+    send_lines(wrap(elements, 'Damage: ', self.cfg.one_per_line), chatmode, tell_target)
+end
+
+-- Sorted stat entries: {sort_key, chat_text, panel_text}, players with no samples skipped.
+function Scoreboard:statEntries(stat, player)
+    local info = STAT_INFO[stat]
+    local entries = {}
+    for name, v in pairs(self:queryStat(stat, player)) do
+        if v[2] > 0 then
+            local chat, panel, key
+            if info.kind == 'range' then
+                key = v[2]
+                chat = ('%s %d~%d'):format(name, v[1], v[2])
+                panel = ('%-20s %d min   %d max'):format(name, v[1], v[2])
+            elseif info.kind == 'pct' then
+                key = v[1]
+                chat = ('%s %.2f%% (%ds)'):format(name, v[1] * 100, v[2])
+                panel = ('%-20s %.2f%% (%d sample%s)'):format(name, v[1] * 100, v[2], v[2] == 1 and '' or 's')
+            else
+                key = v[1]
+                chat = ('%s %d (%ds)'):format(name, math.floor(v[1] + 0.5), v[2])
+                panel = ('%-20s %d (%ds)'):format(name, math.floor(v[1] + 0.5), v[2])
+            end
+            entries[#entries + 1] = {key, chat, panel}
+        end
+    end
+    table.sort(entries, function(a, b) return a[1] > b[1] end)
+    return entries
+end
+
+function Scoreboard:showStat(stat, player)
+    local entries = self:statEntries(stat, player)
+    local title = STAT_INFO[stat].title
+    local filters = #self.filters == 0 and 'All mobs' or table.concat(self.filters, ', ')
+    if #entries == 0 then say('No ' .. title .. ' data yet (' .. filters .. ').') return end
+    say('-= ' .. title .. ' (' .. filters .. ') =-')
+    for _, e in ipairs(entries) do windower.add_to_chat(207, '  ' .. e[3]) end
+end
+
+function Scoreboard:reportStat(stat, player, chatmode, tell_target)
+    local entries = self:statEntries(stat, player)
+    if #entries == 0 then say('No ' .. STAT_INFO[stat].title .. ' data to report yet.') return end
+    local elements = {}
+    for i, e in ipairs(entries) do
+        if i > self.cfg.numplayers then break end
+        elements[#elements + 1] = e[2]
+    end
+    send_lines(wrap(elements, STAT_INFO[stat].title .. ': ', self.cfg.one_per_line), chatmode, tell_target)
+end
+
+-- //eb sb save: plain-text parse in EB2's data/parses/ (never overwrites)
+function Scoreboard:save(filename)
+    if self:isEmpty() then say('Nothing to save yet.') return end
+    filename = filename or os.date('sb_%Y-%m-%d_%H%M.txt')
+    local base, ext = filename:match('^(.*)(%.[^%.]+)$')
+    if not base then base, ext = filename, '' end
+    local f = files.new('data/parses/' .. filename)
+    local n = 1
+    while f:exists() do
+        f = files.new('data/parses/' .. base .. '.' .. n .. ext)
+        n = n + 1
+    end
+
+    local out = {}
+    out[#out + 1] = 'EnemyBar2 Scoreboard parse - ' .. os.date('%Y-%m-%d %H:%M')
+    out[#out + 1] = 'Mobs: ' .. self:filterString()
+    out[#out + 1] = 'DPS clock: ' .. clock_string(self.clock.seconds)
+    out[#out + 1] = ''
+    local list, total = self:damageTable()
+    out[#out + 1] = ('%-25s%12s%9s%10s'):format('Damage', 'Total', 'Pct', 'DPS')
+    for _, v in ipairs(list) do
+        out[#out + 1] = ('%-25s%12s%8.1f%%%10s'):format(v[1], format_int(v[2]),
+            total > 0 and 100 * v[2] / total or 0, self:dpsString(v[2]))
+    end
+    out[#out + 1] = ('%-25s%12s'):format('Total', format_int(total))
+    for _, s in ipairs(STATS) do
+        local entries = self:statEntries(s[1])
+        if #entries > 0 then
+            out[#out + 1] = ''
+            out[#out + 1] = '-= ' .. s[3] .. ' =-'
+            for _, e in ipairs(entries) do out[#out + 1] = e[3] end
+        end
+    end
+    f:write(table.concat(out, '\n') .. '\n')
+    say('Parse saved to ' .. f.path)
+end
+
+-- ---------------------------------------------------------------------------
+-- Commands: //eb sb ...
+-- ---------------------------------------------------------------------------
+local function is_name(s) return s ~= nil and s:match('^%a+$') ~= nil end
+
+local function on_off(arg, current)
+    arg = (arg or ''):lower()
+    if arg == 'on' or arg == 'true' then return true end
+    if arg == 'off' or arg == 'false' then return false end
+    return not current
+end
+
+local HELP = {
+    'Scoreboard (//eb sb):',
+    '  on / off            Turn the damage meter on or off (off = no parsing at all)',
+    '  show / hide         Show or hide the display; parsing continues while hidden',
+    '  reset               Clear all damage and the DPS clock',
+    '  report [mode [name]]          Send damage to chat (s, p, l, l2, t <name>, echo...)',
+    '  rs <stat> [player] [mode [name]]   Send a stat to chat',
+    '  stat <stat> [player]          Show a stat in your chat log',
+    '    Stats: mavg mrange critavg critrange ravg rrange rcritavg rcritrange acc racc crit rcrit wsavg wsacc',
+    '  filter add <mob...> / clear / show   Only count matching mobs (substrings or Lua patterns)',
+    '  box [off|10|25|50|75|100]     Dark box behind the meter (box alone steps through)',
+    '  box autohide        Hide the box while there is no data',
+    '  players <n> / width <n> / size <n>  Rows shown, bar width, font size',
+    '  pets combine|owner|separate   One "Pets" row, credit the owner, or a row per pet',
+    '  compactsc / fellow / allidps / resetfilters / oneperline [on|off]',
+    '  save [filename]     Save the parse to data/parses/',
+    '  Move it with //eb setup like the other bars.',
+}
+
+function Scoreboard:handleCommand(args)
+    local cmd = (args[1] or 'help'):lower()
+    if not self.cfg then say('Not initialized yet.', 123) return end
+    local cfg = self.cfg
+
+    local function save_and(msg, rebuild)
+        settings:save()
+        if rebuild then self:initialize(cfg) end
+        self.last_draw = -1e9
+        if msg then say(msg) end
+    end
+
+    if cmd == 'on' or cmd == 'off' then
+        cfg.show = (cmd == 'on')
+        if cfg.show then self:refreshAllies() end
+        save_and('Damage meter ' .. (cfg.show and 'on.' or 'off (not parsing).'))
+    elseif cmd == 'show' or cmd == 'hide' or cmd == 'visible' then
+        if cmd == 'visible' then cfg.hidden = not cfg.hidden else cfg.hidden = (cmd == 'hide') end
+        save_and(cfg.hidden and 'Display hidden; still parsing.' or 'Display shown.')
+    elseif cmd == 'reset' then
+        self:reset()
+        say('Reset.')
+    elseif cmd == 'report' then
+        local mode, target = args[2] and args[2]:lower(), args[3]
+        if mode and not CHATMODES:contains(mode) then say('Unknown chat mode: ' .. mode, 123) return end
+        if TELLMODES:contains(mode) and not is_name(target) then say('Usage: //eb sb report t <name>', 123) return end
+        self:reportSummary(mode, target)
+    elseif cmd == 'rs' or cmd == 'reportstat' or cmd == 'stat' then
+        local stat = args[2] and args[2]:lower()
+        if not stat or not STAT_INFO[stat] then
+            say('Usage: //eb sb ' .. cmd .. ' <stat> ... Stats: mavg mrange critavg critrange ravg rrange rcritavg rcritrange acc racc crit rcrit wsavg wsacc', 123)
+            return
+        end
+        if cmd == 'stat' then
+            if args[3] and not is_name(args[3]) then say('Invalid player name: ' .. args[3], 123) return end
+            self:showStat(stat, args[3])
+            return
+        end
+        local player, mode, target
+        local a3 = args[3] and args[3]:lower()
+        if a3 and CHATMODES:contains(a3) then
+            mode, target = a3, args[4]
+        else
+            player = args[3]
+            mode, target = args[4] and args[4]:lower(), args[5]
+            if player and not is_name(player) then say('Invalid player name: ' .. player, 123) return end
+            if mode and not CHATMODES:contains(mode) then say('Unknown chat mode: ' .. mode, 123) return end
+        end
+        -- The tell target goes into a send_command string: plain names only
+        if TELLMODES:contains(mode) and not is_name(target) then say('Tell needs a valid player name.', 123) return end
+        self:reportStat(stat, player, mode, target)
+    elseif cmd == 'filter' then
+        local sub = (args[2] or 'show'):lower()
+        if sub == 'add' then
+            if not args[3] then say('Usage: //eb sb filter add <mob1> <mob2> ...', 123) return end
+            for i = 3, #args do
+                local pat = args[i]:lower()
+                local ok, err = pcall(string.find, string.rep('a', 32), pat)
+                if not ok then
+                    say('Invalid filter "' .. args[i] .. '": ' .. tostring(err), 123)
+                else
+                    local dup = false
+                    for _, f in ipairs(self.filters) do dup = dup or f == pat end
+                    if not dup then table.insert(self.filters, pat) end
+                end
+            end
+            self.last_draw = -1e9
+            say('Filters: ' .. self:filterString())
+        elseif sub == 'clear' then
+            self.filters = {}
+            self.last_draw = -1e9
+            say('Filters cleared.')
+        else
+            say('Filters: ' .. (#self.filters == 0 and 'None (all mobs)' or self:filterString()))
+        end
+    elseif cmd == 'box' then
+        local v = args[2] and args[2]:lower()
+        if v == 'autohide' then
+            cfg.box_autohide = not cfg.box_autohide
+            save_and('Box auto-hide ' .. (cfg.box_autohide and 'on (hidden while there is no data).' or 'off.'))
+            return
+        end
+        local new
+        if not v then
+            local cur = self:boxOpacity()
+            new = BOX_STEPS[1]
+            for i, step in ipairs(BOX_STEPS) do
+                if step == cur then new = BOX_STEPS[i % #BOX_STEPS + 1] end
+            end
+        else
+            new = (v == 'off') and 0 or tonumber(v)
+            local valid = false
+            for _, step in ipairs(BOX_STEPS) do valid = valid or step == new end
+            if not valid then say('Usage: //eb sb box [off|10|25|50|75|100|autohide]', 123) return end
+        end
+        cfg.box = new
+        save_and('Box: ' .. (new == 0 and 'off' or new .. '% opaque'))
+    elseif cmd == 'players' or cmd == 'numplayers' then
+        local n = tonumber(args[2])
+        if not n or n < 1 or n > 18 or n ~= math.floor(n) then say('Usage: //eb sb players <1-18>', 123) return end
+        cfg.numplayers = n
+        save_and('Showing up to ' .. n .. ' rows.', true)
+    elseif cmd == 'width' then
+        local n = tonumber(args[2])
+        if not n or n < 150 or n > 1000 then say('Usage: //eb sb width <150-1000>', 123) return end
+        cfg.width = math.floor(n)
+        save_and('Width: ' .. cfg.width, true)
+    elseif cmd == 'size' then
+        local n = tonumber(args[2])
+        if not n or n < 6 or n > 30 then say('Usage: //eb sb size <6-30>', 123) return end
+        cfg.font_size = math.floor(n)
+        save_and('Font size: ' .. cfg.font_size, true)
+    elseif cmd == 'pets' then
+        local v = (args[2] or ''):lower()
+        if v ~= 'combine' and v ~= 'owner' and v ~= 'separate' then
+            say('Usage: //eb sb pets combine|owner|separate (now: ' .. cfg.pets .. ')', 123) return
+        end
+        cfg.pets = v
+        save_and('Pet damage: ' .. ({combine = 'one "Pets" row', owner = 'credited to the owner',
+                                     separate = 'a row per pet'})[v] .. ' (applies to new damage).')
+    elseif cmd == 'compactsc' or cmd == 'fellow' or cmd == 'allidps' or cmd == 'resetfilters' or cmd == 'oneperline' then
+        local key = ({compactsc = 'compact_sc', fellow = 'fellow', allidps = 'alli_dps',
+                      resetfilters = 'reset_filters', oneperline = 'one_per_line'})[cmd]
+        cfg[key] = on_off(args[2], cfg[key])
+        if key == 'fellow' then self.allies_at = -1 end
+        save_and(cmd .. ': ' .. (cfg[key] and 'on' or 'off'))
+    elseif cmd == 'save' then
+        if args[2] and not args[2]:match('^[%w_%-%.]+$') then
+            say("Invalid filename (letters, digits, '_', '-' and '.' only).", 123) return
+        end
+        self:save(args[2])
+    else
+        for _, l in ipairs(HELP) do windower.add_to_chat(207, l) end
+    end
+end
+
+windower.register_event('zone change', function() Scoreboard.mob_names = {}; Scoreboard.allies_at = -1 end)
+windower.register_event('unload', function() Scoreboard:destroyDisplay() end)

@@ -1,4 +1,4 @@
-# EnemyBar Enhanced v2.7
+# EnemyBar Enhanced v2.8
 
 An advanced enemy tracking and threat management addon for Final Fantasy XI (Windower).
 
@@ -19,6 +19,7 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
 - **TargetInfo** - Target's ID, hex ID and movement speed (formerly the TargetInfo addon)
 - **Debuff Icons** - Your party's debuffs on the target, as icons with timers on the target bar (formerly the Debuffing addon)
 - **Gil** - Your current gil with a coin icon, movable like the other modules (formerly giltracker)
+- **Scoreboard** - Alliance damage meter: a bar per player with total, percent and DPS, plus stats and chat reports (formerly the Scoreboard addon)
 - **Points** - XP, merits, job points and exemplar points with per-hour rates, Dynamis timer, Abyssea lights, and a Sortie muffin (Gallimaufry) tracker (formerly PointWatch)
 
 ### Enhanced Tracking
@@ -343,6 +344,35 @@ Settings (`gil_bar` in `data/settings.xml`): `pos`, `font`, `font_size`, `show`,
 giltracker anchored its text to the bottom-right corner and left it draggable. Windower's drag handling
 gets that kind of text wrong, so a click could throw the number off-screen (and save it there) while the
 coin stayed put. In EB2 nothing moves except in `//eb setup`, and the coin always moves with the number.
+
+## Scoreboard (damage meter)
+
+A live damage meter for your alliance, drawn in EB2's style: one bar per player, filled to their share of
+the top damage, with total damage, percent and DPS. Your own row is gold, pets green, skillchains purple.
+It counts the alliance's damage whether or not you're engaged, so it works from the back line. The DPS
+clock runs while anyone in the alliance (or their pet) is engaged.
+
+```
+//eb sb on / off            Turn it on or off (off = no parsing at all)
+//eb sb show / hide         Show or hide the display; it keeps counting while hidden
+//eb sb reset               Clear all damage and the DPS clock
+//eb sb report [p|l|l2|s|echo|t <name>]        Send the damage summary to chat
+//eb sb rs <stat> [player] [p|l|... |t <name>] Send a stat to chat
+//eb sb stat <stat> [player]                   Show a stat in your chat log
+     Stats: mavg mrange critavg critrange ravg rrange rcritavg rcritrange acc racc crit rcrit wsavg wsacc
+//eb sb filter add <mob...> / clear / show     Only count matching mobs (substrings or Lua patterns)
+//eb sb box [off|10|25|50|75|100]              Dark box behind it (box alone steps through the values)
+//eb sb box autohide        Hide the box while there's no data
+//eb sb players <n> / width <n> / size <n>     Rows shown (1-18), bar width, font size
+//eb sb pets combine|owner|separate            One "Pets" row, credit the owner, or a row per pet
+//eb sb compactsc / fellow / allidps / resetfilters / oneperline [on|off]
+//eb sb save [filename]     Save the parse to data/parses/ (never overwrites)
+```
+
+Move it with `//eb setup` like the other modules. Settings are under `scoreboard_bar` in `data/settings.xml`.
+
+**Coming from Scoreboard:** unload it (`//lua unload scoreboard`) and remove it from `scripts/init.txt`,
+or you'll have two meters. Based on Scoreboard by Suji (BSD license, see `licenses/scoreboard-LICENSE.txt`).
 
 ## pDIF (are your hits at the cap?)
 
