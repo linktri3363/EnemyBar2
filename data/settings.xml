@@ -166,6 +166,26 @@
             <auto_switch>true</auto_switch>
             <current_profile>auto</current_profile>
         </profile_settings>
+        <scoreboard_bar>
+            <alli_dps>true</alli_dps>
+            <box>0</box>
+            <box_autohide>false</box_autohide>
+            <compact_sc>false</compact_sc>
+            <fellow>true</fellow>
+            <font>Arial</font>
+            <font_size>10</font_size>
+            <hidden>false</hidden>
+            <numplayers>8</numplayers>
+            <one_per_line>false</one_per_line>
+            <pets>combine</pets>
+            <pos>
+                <x>500</x>
+                <y>100</y>
+            </pos>
+            <reset_filters>true</reset_filters>
+            <show>true</show>
+            <width>300</width>
+        </scoreboard_bar>
         <subtarget_bar>
             <color>
                 <alpha>255</alpha>
@@ -265,6 +285,7 @@
             </pos>
         </focustarget_bar>
         <gil_bar>
+            <coin_right>true</coin_right>
             <pos>
                 <x>1803.6090087891</x>
                 <y>-1.5812253952026</y>
@@ -362,8 +383,8 @@
         </gil_bar>
         <limbus_bar>
             <pos>
-                <x>510.72700500488</x>
-                <y>53.356323242188</y>
+                <x>531.49385070801</x>
+                <y>51.050071716309</y>
             </pos>
         </limbus_bar>
         <pdif_bar>
@@ -386,6 +407,12 @@
                 <y>1.3812497854233</y>
             </pos>
         </points_bar>
+        <scoreboard_bar>
+            <pos>
+                <x>472.31097412109</x>
+                <y>780.34374237061</y>
+            </pos>
+        </scoreboard_bar>
         <subtarget_bar>
             <pos>
                 <x>920</x>
