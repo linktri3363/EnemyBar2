@@ -354,6 +354,8 @@ local function clear_target_debuffs(tid, opts)
     debuffed_mobs[tid] = nil
 end
 
+local GA_AS_SINGLE = { [33] = 23, [34] = 24, [35] = 25, [36] = 26, [37] = 27,
+                       [225] = 220, [226] = 221, [227] = 222, [228] = 223, [229] = 224 }
 local function handle_overwrites(target, new_spell_id, overwrites_list)
     if not debuffed_mobs[target] then return true end
     if is_threnody_spell(new_spell_id) then
@@ -362,12 +364,18 @@ local function handle_overwrites(target, new_spell_id, overwrites_list)
         end
         return true
     end
+    -- Overwrite lists name single-target spells: compare Diaga as Dia, Poisonga as Poison
+    -- (Diaga has no list of its own and isn't in Bio's, so without this Bio left a stale Diaga icon)
+    local new_id = GA_AS_SINGLE[new_spell_id] or new_spell_id
+    overwrites_list = (res.spells[new_id] and res.spells[new_id].overwrites) or overwrites_list
     for _, entry in pairs(debuffed_mobs[target]) do
-        local old_overwrites = (res.spells[entry.id] and res.spells[entry.id].overwrites) or {}
-        for _, v in ipairs(old_overwrites) do if new_spell_id == v then return false end end
+        local old_id = GA_AS_SINGLE[entry.id] or entry.id
+        local old_overwrites = (res.spells[old_id] and res.spells[old_id].overwrites) or {}
+        for _, v in ipairs(old_overwrites) do if new_id == v then return false end end
     end
     for effect, entry in pairs(debuffed_mobs[target]) do
-        for _, v in ipairs(overwrites_list) do if entry.id == v then remove_debuff(target, effect) end end
+        local old_id = GA_AS_SINGLE[entry.id] or entry.id
+        for _, v in ipairs(overwrites_list) do if old_id == v then remove_debuff(target, effect) end end
     end
     return true
 end
