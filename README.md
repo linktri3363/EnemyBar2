@@ -246,6 +246,7 @@ PointWatch's custom format strings in its settings.xml are not used. Use the tog
 //eb df on / off                      - Show or hide the debuff icons
 //eb df timer [on/off]                - Timers under the icons
 //eb df th [on/off]                   - Treasure Hunter level next to the icons
+//eb df badges [on/off]               - Tier mark on icons (III = Dia III, F = Frazzle, D = Distract)
 //eb df th_x <pixels>|auto            - TH position on the bar (auto = follows the icon row)
 //eb df size <12-40>                  - Icon size (default 20)
 //eb df max <1-20>                    - Most icons shown (default 10)
@@ -622,6 +623,7 @@ enemybar2/
 ## Version History
 
 ### v2.9 (Current)
+- Debuff icons show a small tier badge in the top-left corner: III for Dia III, II for Slow II, F/D for Frazzle/Distract (FIII, DIII). Toggle with `//eb df badges` or in the settings window.
 - Added the settings window (`//eb config`, or the Hub-style **EB2** button): every component's settings in one MacroBuilder-style window, built on the shared LinkUI toolkit. Changes apply immediately and are saved.
 - Settings you change in the window are yours: job profiles no longer override them.
 - Job-profile switching, the kill timer and alert toggles are remembered between sessions.

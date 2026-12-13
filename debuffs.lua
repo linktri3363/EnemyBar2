@@ -29,7 +29,7 @@ local DEFAULT_CFG = {
     show = true, icon_size = 20, spacing = 6, max_icons = 10,
     anchor = 'left', x = 0, offset_y = 0,
     timers = true, timer_font = 'Grammara', timer_size = 8,
-    show_th = true,
+    show_th = true, badges = true,
     keep_buff_after_timer = false, auto_update_enabled = false, auto_profiles_enabled = false,
     learn_window = 5,
 }
@@ -836,6 +836,20 @@ local function icon_for(effect, sp)
     return nil  -- JA-style elemental damage entries have no icon (details panel shows them)
 end
 
+-- Small corner badge: the spell's tier as a Roman numeral (Dia III -> III), with a
+-- letter in front for spells that share an icon with other debuffs (Frazzle -> F).
+local BADGE_LETTER = { Frazzle = 'F', Distract = 'D' }
+local BADGE_RGB = {255, 225, 140}
+local function badge_for(sp)
+    if sp.badge ~= nil then return sp.badge end
+    local name = type(sp.name) == 'string' and sp.name or ''
+    local base, roman = name:match('^(.-)%s+([IVX]+)$')
+    base = base or name
+    local letter = BADGE_LETTER[(base:match('^(%S+)') or '')] or ''
+    sp.badge = letter..(roman or '')
+    return sp.badge
+end
+
 local function new_text(size, font)
     return texts.new('', {
         pos = {x = 0, y = 0},
@@ -845,18 +859,19 @@ local function new_text(size, font)
 end
 
 function Debuffs:destroyDisplay()
-    for _, list in ipairs({self.icons or {}, self.timers or {}}) do
+    for _, list in ipairs({self.icons or {}, self.timers or {}, self.badges or {}}) do
         for _, e in ipairs(list) do e:destroy() end
     end
     if self.th then self.th:destroy() end
-    self.icons, self.timers, self.th, self.built_for = nil, nil, nil, nil
+    self.icons, self.timers, self.badges, self.th, self.built_for = nil, nil, nil, nil, nil
 end
 
 function Debuffs:buildDisplay()
     self:destroyDisplay()
     local c = cfg()
     local size = c.icon_size
-    self.icons, self.timers = {}, {}
+    self.icons, self.timers, self.badges = {}, {}, {}
+    local badge_size = math.max(6, c.timer_size - 1)
     for i = 1, c.max_icons do
         self.icons[i] = images.new({
             pos = {x = 0, y = 0}, visible = false,
@@ -867,13 +882,15 @@ function Debuffs:buildDisplay()
         })
         self.icons[i].last_path = nil
         self.timers[i] = new_text(c.timer_size, c.timer_font)
+        self.badges[i] = new_text(badge_size, c.timer_font)
+        self.badges[i]:color(BADGE_RGB[1], BADGE_RGB[2], BADGE_RGB[3])
     end
     self.th = new_text(c.timer_size, c.timer_font)
     self.built_for = table.concat({size, c.max_icons, c.timer_size, c.timer_font}, '|')
 end
 
 function Debuffs:hideAll()
-    for _, list in ipairs({self.icons or {}, self.timers or {}}) do
+    for _, list in ipairs({self.icons or {}, self.timers or {}, self.badges or {}}) do
         for _, e in ipairs(list) do e:hide() end
     end
     if self.th then self.th:hide() end
@@ -898,7 +915,7 @@ function Debuffs:entriesFor(tid)
             sp.seq = sp.seq or next_seq()
             local icon = icon_for(effect, sp)
             if icon then
-                out[#out+1] = {icon = icon, seq = sp.seq, remain = (sp.timer or 0) - now,
+                out[#out+1] = {icon = icon, seq = sp.seq, badge = badge_for(sp), remain = (sp.timer or 0) - now,
                                up = sp.expired_at and (now - sp.expired_at) or nil, unknown = sp.unknown or sp.unknown_dur}
             end
         end
@@ -947,7 +964,7 @@ function Debuffs:draw(bar, entries, th_text)
 
     -- Newest at the anchor; older ones step away from it
     for slot = 1, c.max_icons do
-        local img, txt = self.icons[slot], self.timers[slot]
+        local img, txt, badge = self.icons[slot], self.timers[slot], self.badges and self.badges[slot]
         if slot <= n then
             local e = entries[#entries - slot + 1]
             local x
@@ -970,8 +987,19 @@ function Debuffs:draw(bar, entries, th_text)
             else
                 txt:hide()
             end
+            if badge then
+                if c.badges ~= false and e.badge and e.badge ~= '' then
+                    -- text boxes carry a couple of pixels of padding above the glyphs
+                    badge:text(e.badge)
+                    badge:pos(x, icon_y - 3)
+                    badge:show()
+                else
+                    badge:hide()
+                end
+            end
         else
             img:hide(); txt:hide()
+            if badge then badge:hide() end
         end
     end
 
@@ -1141,7 +1169,8 @@ function Debuffs:move(x, y)
 end
 
 local DEMO = {
-    {icon = 2, remain = 0, up = 5}, {icon = 4, remain = 8}, {icon = 13, remain = 61}, {icon = 134, remain = 152},
+    {icon = 2, remain = 0, up = 5}, {icon = 4, remain = 8, badge = 'II'}, {icon = 13, remain = 61, badge = 'II'},
+    {icon = 404, remain = 95, badge = 'FIII'}, {icon = 134, remain = 152, badge = 'III'},
 }
 Debuffs.demo_entries = DEMO
 
@@ -1243,6 +1272,7 @@ function Debuffs:runCommand(args)
             '  on | off                     - show or hide debuff icons on the target bar',
             '  timer [on|off]               - timers under the icons',
             '  th [on|off]                  - Treasure Hunter level next to the icons',
+            '  badges [on|off]              - tier mark on icons (III = Dia III, F = Frazzle, D = Distract)',
             '  th_x <pixels>|auto           - TH position on the bar (or drag it in //eb setup)',
             '  size <12-40> | max <1-20>    - icon size / most icons shown',
             '  spacing <0-30>               - gap between icons (pixels)',
@@ -1286,6 +1316,8 @@ function Debuffs:runCommand(args)
 
     elseif cmd == 'th' then
         set_toggle('show_th', commands[2], 'Treasure Hunter')
+    elseif cmd == 'badge' or cmd == 'badges' or cmd == 'tier' or cmd == 'tiers' then
+        set_toggle('badges', commands[2], 'Tier badges')
 
     elseif cmd == 'size' then
         set_number('icon_size', commands[2], 12, 40, 'Icon size')

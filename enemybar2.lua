@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.9.0'
+_addon.version = '2.9.1'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -1529,7 +1529,7 @@ local defaults = {
     tracking = {alliance=true, pets=true, outside=false},
     debuffs = {
         show=true, icon_size=20, spacing=6, max_icons=10, anchor='left', x=0, offset_y=0,
-        timers=true, timer_font='Grammara', timer_size=8, show_th=true,
+        timers=true, timer_font='Grammara', timer_size=8, show_th=true, badges=true,
         keep_buff_after_timer=false, auto_update_enabled=false, auto_profiles_enabled=false,
         learn_window=5
     },

@@ -146,6 +146,7 @@ local TABS = {
         {t = 'bool', k = 'timers', label = 'Timers', help = 'Seconds left under each icon.'},
         {t = 'font', k = 'timer_font', label = 'Timer font', help = 'Font for the timers.'},
         {t = 'num', k = 'timer_size', label = 'Timer size', min = 6, max = 16, step = 1, help = 'Size of the timers.'},
+        {t = 'bool', k = 'badges', label = 'Tier badges', help = 'Small tier mark on each icon: III for Dia III, F/D for Frazzle/Distract.'},
         {t = 'bool', k = 'show_th', label = 'Treasure Hunter level', help = 'TH level on the target bar.'},
         {t = 'bool', k = 'keep_buff_after_timer', label = 'Keep after timer ends', help = "Keep an icon after its timer runs out, until the game says it wore off."},
         {t = 'bool', k = 'auto_update_enabled', label = 'Learn durations', help = 'Adjust debuff timers from how long they really last.'},
