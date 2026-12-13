@@ -58,6 +58,7 @@
             <anchor>left</anchor>
             <auto_profiles_enabled>false</auto_profiles_enabled>
             <auto_update_enabled>false</auto_update_enabled>
+            <badges>true</badges>
             <icon_size>20</icon_size>
             <keep_buff_after_timer>false</keep_buff_after_timer>
             <learn_window>5</learn_window>
@@ -85,6 +86,7 @@
                 <x>680</x>
                 <y>670</y>
             </pos>
+            <prediction_x>149.61242675781</prediction_x>
             <show>true</show>
             <show_action>false</show_action>
             <show_alerts>true</show_alerts>
@@ -289,6 +291,10 @@
             <show_target>false</show_target>
         </aggro_bar>
         <config_ui>
+            <button>
+                <x>1376.1643981934</x>
+                <y>1087.5687866211</y>
+            </button>
             <pos>
                 <x>400.75738525391</x>
                 <y>282.99374389648</y>
@@ -386,7 +392,7 @@
     <linktri>
         <aggro_bar>
             <pos>
-                <x>710</x>
+                <x>690</x>
                 <y>100</y>
             </pos>
         </aggro_bar>
@@ -396,14 +402,15 @@
                 <y>1087.5687866211</y>
             </button>
             <pos>
-                <x>231.54644775391</x>
-                <y>246.86248779296</y>
+                <x>760.71524047852</x>
+                <y>263.00625610351</y>
             </pos>
         </config_ui>
+        <custom_keys>scoreboard_bar.box|scoreboard_bar.font|target_bar.show_kill_timer|target_bar.show_prediction|target_bar.width</custom_keys>
         <debuff_details>
             <pos>
-                <x>1515.3840332032</x>
-                <y>153.84373474121</y>
+                <x>1516.1531982423</x>
+                <y>126.93748474121</y>
             </pos>
         </debuff_details>
         <debuffs>
@@ -411,12 +418,12 @@
             <keep_buff_after_timer>true</keep_buff_after_timer>
             <spacing>15</spacing>
             <th_x>0</th_x>
-            <x>285</x>
+            <x>261</x>
         </debuffs>
         <focustarget_bar>
             <pos>
-                <x>970</x>
-                <y>220</y>
+                <x>1040</x>
+                <y>210</y>
             </pos>
         </focustarget_bar>
         <gil_bar>
@@ -428,8 +435,8 @@
         </gil_bar>
         <limbus_bar>
             <pos>
-                <x>531.49385070801</x>
-                <y>51.050071716309</y>
+                <x>531.49388122559</x>
+                <y>54.893814086914</y>
             </pos>
         </limbus_bar>
         <pdif_bar>
@@ -446,22 +453,24 @@
         </pet_bar>
         <points_bar>
             <font_size>9</font_size>
-            <muffin_total>1814671</muffin_total>
+            <muffin_record>35926</muffin_record>
+            <muffin_total>1851062</muffin_total>
             <pos>
                 <x>26.632446289062</x>
                 <y>1.3812497854233</y>
             </pos>
         </points_bar>
         <scoreboard_bar>
+            <font>Trebuchet MS</font>
             <pos>
-                <x>478.46408081054</x>
-                <y>748.05620574952</y>
+                <x>505.38400268554</x>
+                <y>720.38121795655</y>
             </pos>
         </scoreboard_bar>
         <subtarget_bar>
             <pos>
-                <x>920</x>
-                <y>190</y>
+                <x>990</x>
+                <y>180</y>
             </pos>
             <show_action>true</show_action>
             <show_target>true</show_target>
@@ -472,17 +481,16 @@
                 <blue>100</blue>
             </color>
             <pos>
-                <x>710</x>
+                <x>700</x>
                 <y>70</y>
             </pos>
             <prediction_x>590.70001220703</prediction_x>
             <show_kill_timer>true</show_kill_timer>
-            <width>800</width>
         </target_bar>
         <targetinfo_bar>
             <pos>
-                <x>1518.4604492188</x>
-                <y>96.150001525879</y>
+                <x>1513.8454589844</x>
+                <y>65.399993896484</y>
             </pos>
         </targetinfo_bar>
     </linktri>
