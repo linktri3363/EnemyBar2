@@ -625,6 +625,7 @@ enemybar2/
 ### v2.9 (Current)
 - Debuff icons show a small tier badge in the top-left corner: III for Dia III, II for Slow II, F/D for Frazzle/Distract (FIII, DIII). Toggle with `//eb df badges` or in the settings window.
 - A small dot in the icon's top-right corner marks a debuff strengthened by Quick Draw (e.g. Light Shot on Dia). The shot boosts the debuff without changing its wear-off timer, and Light Shot counts even when its Sleep has no effect (sleep-immune NMs). pDIF treats a Light Shot as a Defense change.
+- Light Shot's Sleep is tracked when it lands: a sleep icon with a 60-second timer, removed when the mob wakes up.
 - Added the settings window (`//eb config`, or the Hub-style **EB2** button): every component's settings in one MacroBuilder-style window, built on the shared LinkUI toolkit. Changes apply immediately and are saved.
 - Settings you change in the window are yours: job profiles no longer override them.
 - Job-profile switching, the kill timer and alert toggles are remembered between sessions.
