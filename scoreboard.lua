@@ -238,6 +238,13 @@ function Scoreboard:reset()
     self.last_draw = -1e9
 end
 
+-- Reset from the command, the Reset button or the settings window.
+function Scoreboard:resetNow(quiet)
+    self:reset()
+    self.last_activity = now()
+    if not quiet then say('Reset.') end
+end
+
 -- ---------------------------------------------------------------------------
 -- Alliance
 -- ---------------------------------------------------------------------------
@@ -431,6 +438,9 @@ local function new_image(file, w, h, rgb, alpha)
     })
 end
 
+local RESET_BG     = {200, 45, 45, 60}      -- alpha, r, g, b
+local RESET_BG_HOV = {230, 120, 95, 40}
+
 local function format_int(n)
     local s = tostring(math.floor(n + 0.5))
     local k
@@ -442,6 +452,7 @@ function Scoreboard:destroyDisplay()
     if self.box_made then windower.prim.delete(BOX_NAME); self.box_made = false end
     for _, e in ipairs(self.elements or {}) do e:destroy() end
     self.elements, self.rows, self.header, self.footer, self.labels = {}, {}, nil, nil, nil
+    self.reset_bg, self.reset_txt, self.reset_rect = nil, nil, nil
     self.shown = false
 end
 
@@ -480,6 +491,17 @@ function Scoreboard:initialize(cfg)
     end
     self.footer = new_text(cfg, 0.9)
     table.insert(self.elements, self.footer)
+    -- Reset button on the footer row, right-aligned under the Total / Pct / DPS columns
+    self.reset_bg = images.new({
+        pos = {x = 0, y = 0}, visible = false,
+        color = {alpha = RESET_BG[1], red = RESET_BG[2], green = RESET_BG[3], blue = RESET_BG[4]},
+        size = {width = 30, height = 12}, texture = {fit = false}, draggable = false,
+    })
+    self.reset_txt = new_text(cfg, 0.8)
+    self.reset_txt:text('Reset')
+    table.insert(self.elements, self.reset_bg)
+    table.insert(self.elements, self.reset_txt)
+    self.reset_hover, self.reset_pressed = false, false
     self.last_draw = -1e9
 end
 
@@ -587,6 +609,23 @@ function Scoreboard:draw(header, lines, footer)
         self.footer:hide()
     end
 
+    -- Reset button: only when there's something to clear
+    if self.reset_bg then
+        if #lines > 0 then
+            local bfs = fs * 0.8
+            local tw = text_width(self.reset_txt, 'Reset', bfs)
+            local bw, bh = tw + 10, math.floor(fs * 1.45 + 0.5)
+            local bx, by = right.dps - bw, ry + 2
+            local c = self.reset_hover and RESET_BG_HOV or RESET_BG
+            self.reset_bg:color(c[2], c[3], c[4]); self.reset_bg:alpha(c[1])
+            self.reset_bg:size(bw, bh); self.reset_bg:pos(bx, by); self.reset_bg:show()
+            self.reset_txt:pos(bx + 5, by + math.floor((bh - bfs * 1.5) / 2 + 0.5)); self.reset_txt:show()
+            self.reset_rect = {x = bx, y = by, w = bw, h = bh}
+        else
+            self.reset_bg:hide(); self.reset_txt:hide(); self.reset_rect = nil
+        end
+    end
+
     -- Box: a fixed size (room for every row and the footer) so it doesn't jump around
     local opacity = self:boxOpacity()
     local idle = #lines == 0
@@ -600,6 +639,24 @@ function Scoreboard:draw(header, lines, footer)
         windower.prim.set_visibility(BOX_NAME, false); self.box_shown = false
     end
     self.shown = true
+end
+
+-- Reset button clicks (outside setup mode). Returns true when the click was on the button.
+function Scoreboard:handleClick(type, x, y)
+    local r = self.shown and self.reset_rect
+    local inside = r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h or false
+    if type == 0 then
+        if inside ~= self.reset_hover then self.reset_hover = inside; self.last_draw = -1e9 end
+        return false
+    elseif type == 1 then
+        self.reset_pressed = inside
+        return inside
+    elseif type == 2 and self.reset_pressed then
+        self.reset_pressed = false
+        if inside then self:resetNow() end
+        return true
+    end
+    return false
 end
 
 function Scoreboard:filterString()
@@ -911,9 +968,7 @@ function Scoreboard:handleCommand(args)
         save_and('Idle auto-hide ' .. (cfg.idle_hide and ('on: hides after ' .. cfg.idle_minutes .. ' minute'
             .. (cfg.idle_minutes == 1 and '' or 's') .. ' with no new damage.') or 'off.'))
     elseif cmd == 'reset' then
-        self:reset()
-        self.last_activity = now()
-        say('Reset.')
+        self:resetNow()
     elseif cmd == 'report' then
         local mode, target = args[2] and args[2]:lower(), args[3]
         if mode and not CHATMODES:contains(mode) then say('Unknown chat mode: ' .. mode, 123) return end
