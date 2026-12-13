@@ -198,6 +198,18 @@ local SHOT_INFO = {
 -- Light Shot's Sleep (lasts about a minute; the game's wake-up message removes it early)
 local LIGHT_SHOT_SLEEP = { [2] = true, [19] = true }
 local LIGHT_SHOT_SLEEP_DUR = 60
+-- Damage over time wakes a sleeping mob, so Light Shot can't leave one asleep while any DoT is on:
+-- Poison, Burn/Frost/Choke/Rasp/Shock/Drown, Dia, Bio, Kaustra (23), Helix
+local DOT_EFFECTS = { [3] = true, [128] = true, [129] = true, [130] = true, [131] = true, [132] = true,
+                      [133] = true, [134] = true, [135] = true, [23] = true }
+local function has_dot(tid)
+    local m = debuffed_mobs[tid]
+    if not m then return false end
+    for effect, e in pairs(m) do
+        if type(e) == 'table' and not e.expired_at and (DOT_EFFECTS[effect] or e.helix or e.kaustra) then return true end
+    end
+    return false
+end
 local function add_shot(entry, shot, stackable)
     if not entry then return end
     if entry.shot and not stackable then return end
@@ -526,12 +538,14 @@ local function inc_action(act)
         if SHOT_INFO[act.param] and (act.targets[1].actions[1].message ~= 323 or act.param == 131) then
             local tgt = act.targets[1].id; if is_enemy(tgt) then handle_shot(tgt, act.param) end
         end
-        -- Light Shot's own Sleep: "<actor> uses Light Shot. <target> is asleep." (127, param = status)
+        -- Light Shot either strengthens Dia (mob has Dia) or puts the mob to sleep (no Dia), never both.
+        -- Sleep: "<actor> uses Light Shot. <target> is asleep." (127, param = status)
         if act.param == 131 then
             for i = 1, #act.targets do
                 local a1 = act.targets[i].actions and act.targets[i].actions[1]
                 local tgt = act.targets[i].id
-                if a1 and a1.message == 127 and LIGHT_SHOT_SLEEP[a1.param] and is_enemy(tgt) then
+                -- Any DoT (Dia, Bio, Helix...) keeps the mob awake, so no sleep is tracked then
+                if a1 and a1.message == 127 and LIGHT_SHOT_SLEEP[a1.param] and is_enemy(tgt) and not has_dot(tgt) then
                     debuffed_mobs[tgt] = debuffed_mobs[tgt] or {}
                     local now = os.clock()
                     -- id 0: not a spell, so it never feeds the learned spell durations
