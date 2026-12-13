@@ -193,6 +193,8 @@ local SHOT_INFO = {
     [129] = {name = 'Thunder Shot', element = 4}, [130] = {name = 'Water Shot', element = 5},
     [131] = {name = 'Light Shot',   element = 6}, [132] = {name = 'Dark Shot',  element = 7},
 }
+-- A shot strengthens the debuff already on the mob; it never changes its wear-off timer.
+-- Light Shot on Dia: Defense Down +28/1024 and DoT +1, caps after one shot.
 local function add_shot(entry, shot, stackable)
     if not entry then return end
     if entry.shot and not stackable then return end
@@ -516,7 +518,9 @@ local function inc_action(act)
 
     elseif act.category == 6 then
         if not is_ally(act.actor_id) then return end
-        if SHOT_INFO[act.param] and act.targets[1].actions[1].message ~= 323 then
+        -- 323 = "No effect": for Light Shot that's only the Sleep failing (sleep-immune NMs);
+        -- the Dia enhancement still applies (BG-Wiki: "takes effect even if the shot fails").
+        if SHOT_INFO[act.param] and (act.targets[1].actions[1].message ~= 323 or act.param == 131) then
             local tgt = act.targets[1].id; if is_enemy(tgt) then handle_shot(tgt, act.param) end
         end
 
@@ -859,18 +863,19 @@ local function new_text(size, font)
 end
 
 function Debuffs:destroyDisplay()
-    for _, list in ipairs({self.icons or {}, self.timers or {}, self.badges or {}}) do
+    for _, list in ipairs({self.icons or {}, self.timers or {}, self.badges or {}, self.dots or {}}) do
         for _, e in ipairs(list) do e:destroy() end
     end
     if self.th then self.th:destroy() end
-    self.icons, self.timers, self.badges, self.th, self.built_for = nil, nil, nil, nil, nil
+    self.icons, self.timers, self.badges, self.dots, self.th, self.built_for = nil, nil, nil, nil, nil, nil
 end
 
 function Debuffs:buildDisplay()
     self:destroyDisplay()
     local c = cfg()
     local size = c.icon_size
-    self.icons, self.timers, self.badges = {}, {}, {}
+    self.icons, self.timers, self.badges, self.dots = {}, {}, {}, {}
+    local dot = math.max(3, math.floor(size / 5))
     local badge_size = math.max(6, c.timer_size - 1)
     for i = 1, c.max_icons do
         self.icons[i] = images.new({
@@ -881,6 +886,12 @@ function Debuffs:buildDisplay()
             repeatable = {x = 1, y = 1}, draggable = false,
         })
         self.icons[i].last_path = nil
+        -- Quick Draw dot: a solid square in the icon's top-right corner (created after the icon, so on top)
+        self.dots[i] = images.new({
+            pos = {x = 0, y = 0}, visible = false,
+            color = {alpha = 255, red = BADGE_RGB[1], green = BADGE_RGB[2], blue = BADGE_RGB[3]},
+            size = {width = dot, height = dot}, texture = {fit = false}, draggable = false,
+        })
         self.timers[i] = new_text(c.timer_size, c.timer_font)
         self.badges[i] = new_text(badge_size, c.timer_font)
         self.badges[i]:color(BADGE_RGB[1], BADGE_RGB[2], BADGE_RGB[3])
@@ -890,7 +901,7 @@ function Debuffs:buildDisplay()
 end
 
 function Debuffs:hideAll()
-    for _, list in ipairs({self.icons or {}, self.timers or {}, self.badges or {}}) do
+    for _, list in ipairs({self.icons or {}, self.timers or {}, self.badges or {}, self.dots or {}}) do
         for _, e in ipairs(list) do e:hide() end
     end
     if self.th then self.th:hide() end
@@ -915,7 +926,7 @@ function Debuffs:entriesFor(tid)
             sp.seq = sp.seq or next_seq()
             local icon = icon_for(effect, sp)
             if icon then
-                out[#out+1] = {icon = icon, seq = sp.seq, badge = badge_for(sp), remain = (sp.timer or 0) - now,
+                out[#out+1] = {icon = icon, seq = sp.seq, badge = badge_for(sp), shot = sp.shot and true or nil, remain = (sp.timer or 0) - now,
                                up = sp.expired_at and (now - sp.expired_at) or nil, unknown = sp.unknown or sp.unknown_dur}
             end
         end
@@ -965,6 +976,7 @@ function Debuffs:draw(bar, entries, th_text)
     -- Newest at the anchor; older ones step away from it
     for slot = 1, c.max_icons do
         local img, txt, badge = self.icons[slot], self.timers[slot], self.badges and self.badges[slot]
+        local dot = self.dots and self.dots[slot]
         if slot <= n then
             local e = entries[#entries - slot + 1]
             local x
@@ -987,6 +999,14 @@ function Debuffs:draw(bar, entries, th_text)
             else
                 txt:hide()
             end
+            if dot then
+                if c.badges ~= false and e.shot then
+                    local w = dot:width() or 3
+                    dot:pos(x + size - w - 1, icon_y + 1); dot:show()
+                else
+                    dot:hide()
+                end
+            end
             if badge then
                 if c.badges ~= false and e.badge and e.badge ~= '' then
                     -- text boxes carry a couple of pixels of padding above the glyphs
@@ -1000,6 +1020,7 @@ function Debuffs:draw(bar, entries, th_text)
         else
             img:hide(); txt:hide()
             if badge then badge:hide() end
+            if dot then dot:hide() end
         end
     end
 
@@ -1095,7 +1116,8 @@ local DETAILS_DEMO = {
 }
 
 -- Read-only for other modules (pdif.lua): a signature of the Defense-lowering debuffs on a mob
--- (Dia, Defense Down, Box Step's Sluggish Daze), e.g. "134:25,149:0". Same signature = same Defense.
+-- (Dia, Defense Down, Box Step's Sluggish Daze), e.g. "134:25,149:0" ("134:25+" once Light Shot
+-- has strengthened the Dia). Same signature = same Defense.
 local DEF_DOWN = {[134] = true, [149] = true, [558] = true, [391] = true, [392] = true, [393] = true, [394] = true, [395] = true}
 function Debuffs:defenseSignature(target_id)
     local m = target_id and debuffed_mobs[target_id]
@@ -1103,7 +1125,7 @@ function Debuffs:defenseSignature(target_id)
     local parts = {}
     for effect, entry in pairs(m) do
         if DEF_DOWN[effect] and type(entry) == 'table' and not entry.expired_at then
-            parts[#parts + 1] = effect .. ':' .. tostring(entry.id or 0)
+            parts[#parts + 1] = effect .. ':' .. tostring(entry.id or 0) .. (entry.shot and '+' or '')
         end
     end
     table.sort(parts)
@@ -1170,7 +1192,7 @@ end
 
 local DEMO = {
     {icon = 2, remain = 0, up = 5}, {icon = 4, remain = 8, badge = 'II'}, {icon = 13, remain = 61, badge = 'II'},
-    {icon = 404, remain = 95, badge = 'FIII'}, {icon = 134, remain = 152, badge = 'III'},
+    {icon = 404, remain = 95, badge = 'FIII'}, {icon = 134, remain = 152, badge = 'III', shot = true},
 }
 Debuffs.demo_entries = DEMO
 
@@ -1272,7 +1294,7 @@ function Debuffs:runCommand(args)
             '  on | off                     - show or hide debuff icons on the target bar',
             '  timer [on|off]               - timers under the icons',
             '  th [on|off]                  - Treasure Hunter level next to the icons',
-            '  badges [on|off]              - tier mark on icons (III = Dia III, F = Frazzle, D = Distract)',
+            '  badges [on|off]              - tier mark on icons (III = Dia III, F/D = Frazzle/Distract, dot = Quick Draw)',
             '  th_x <pixels>|auto           - TH position on the bar (or drag it in //eb setup)',
             '  size <12-40> | max <1-20>    - icon size / most icons shown',
             '  spacing <0-30>               - gap between icons (pixels)',
