@@ -626,6 +626,9 @@ enemybar2/
 - Debuff icons show a small tier badge in the top-left corner: III for Dia III, II for Slow II, F/D for Frazzle/Distract (FIII, DIII). Toggle with `//eb df badges` or in the settings window.
 - A small dot in the icon's top-right corner marks a debuff strengthened by Quick Draw (e.g. Light Shot on Dia). The shot boosts the debuff without changing its wear-off timer, and Light Shot counts even when its Sleep has no effect (sleep-immune NMs). pDIF treats a Light Shot as a Defense change.
 - Light Shot does one or the other: on a mob with Dia (or any damage-over-time effect) it only strengthens the Dia; on a mob with none it can put the mob to sleep, tracked as a sleep icon with a 60-second timer, removed when the mob wakes up.
+- Last kill timer follows the points you're earning: Exemplar, else Capacity, else Limit, else Experience (whichever you've gained in the last 5 minutes), and shows which, e.g. "Last Kill (CP): 12s". It used to reset only on Exemplar points. Only your own gains count.
+- Settings window (General): Chain saver on/off and its weapon skill, picked from the weapon skills you have now. Remembered between sessions, also when set with //eb kt chainsaver.
+- Points: chained XP ("EXP chain #N!") now counts toward XP and its rate.
 - Fixed: Blue Magic damage spells (Silent Storm, Water Bomb, Tenebral Crush, Sweeping Gouge, Paralyzing Triad, Entomb...) showed their debuff on every hit. They now show it only when the game reports the "Additional effect" landed. A mob that starts casting also drops any Silence EB2 thought it had.
 - Scoreboard: a small Reset button on the footer row, right-aligned under the Total / Pct / DPS columns (shown while there's damage to clear), and "Reset the scoreboard" in the settings window's Scoreboard tab.
 - Fixed: Bio landing on a Diaga'd mob left a stale Diaga icon (Diaga is now compared as Dia for overwrites, like Poisonga as Poison).

@@ -99,7 +99,16 @@ local TABS = {
         {t = 'bool', label = 'Kill timer', key = 'kill_timer.enabled',
          get = function() return ActionTracker.kill_timer.enabled end,
          set = function(v) ActionTracker.kill_timer.enabled = v; settings.general.kill_timer = v end, apply = 'live',
-         help = 'Track time since your last kill.'},
+         help = 'Time since your last kill that gave points: follows Exemplar, else Capacity, else Limit, else Experience points.'},
+        {t = 'bool', label = 'Chain saver', key = 'kill_timer.chain_saver_enabled',
+         get = function() return ActionTracker.kill_timer.chain_saver_enabled end,
+         set = function(v) ActionTracker.kill_timer.chain_saver_enabled = v; settings.general.chain_saver = v end, apply = 'live',
+         help = 'Marks the chain window (26-31s after a kill) on the kill timer. Needs "Last kill timer" on the target bar.'},
+        {t = 'choice', label = 'Chain saver weapon skill', key = 'kill_timer.chain_saver_ws',
+         opts = function() return ConfigUI.weaponskill_options() end,
+         get = function() return ActionTracker.kill_timer.chain_saver_ws or 'NONE' end,
+         set = function(v) ActionTracker.kill_timer.chain_saver_ws = v; settings.general.chain_saver_ws = v end, apply = 'live',
+         help = 'Used automatically in the chain window if you have 1000+ TP. NONE = just mark the window.'},
         {t = 'bool', label = 'Action alerts', get = function() return ActionTracker.alert_system.enabled end,
          set = function(v) ActionTracker.alert_system.enabled = v; settings.general.alerts = v end, apply = 'live',
          help = 'Warn when a monster starts a dangerous move.'},
@@ -229,6 +238,23 @@ local TABS = {
 }
 ConfigUI.TABS = TABS
 
+-- NONE plus the weapon skills you have right now (and the saved one, if your weapon can't use it)
+function ConfigUI.weaponskill_options()
+    local list, seen = {}, {}
+    local ok, ab = pcall(windower.ffxi.get_abilities)
+    if ok and ab and ab.weapon_skills then
+        for _, id in ipairs(ab.weapon_skills) do
+            local ws = require('resources').weapon_skills[id]
+            if ws and ws.en and not seen[ws.en] then list[#list + 1] = ws.en; seen[ws.en] = true end
+        end
+    end
+    table.sort(list)
+    local cur = ActionTracker and ActionTracker.kill_timer and ActionTracker.kill_timer.chain_saver_ws
+    if cur and cur ~= 'NONE' and cur ~= '' and not seen[cur] then table.insert(list, 1, cur) end
+    table.insert(list, 1, 'NONE')
+    return list
+end
+
 --------------------------------------------------------------------------------------------------
 -- State
 --------------------------------------------------------------------------------------------------
@@ -339,7 +365,7 @@ local function step(tab, row, dir)
         local nv = math.max(row.min, math.min(row.max, n + dir * (row.step or 1)))
         if nv ~= n then set_value(tab, row, nv) end
     elseif row.t == 'choice' or row.t == 'font' then
-        local list = row.t == 'font' and FONTS or row.opts
+        local list = row.t == 'font' and FONTS or (type(row.opts) == 'function' and row.opts() or row.opts)
         local i = index_of(list, v)
         if not i then i = dir > 0 and 0 or 1 end
         set_value(tab, row, list[(i - 1 + dir) % #list + 1])
