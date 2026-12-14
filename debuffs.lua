@@ -435,7 +435,27 @@ local function is_ally(id)
     return false
 end
 
+-- "Additional effect: <status>" on a damage spell (Blue Magic's chance effects)
+local ADD_EFFECT_STATUS = { [160] = true, [164] = true }
+local function landed_add_effect(target_entry)
+    for _, a in ipairs(target_entry.actions or {}) do
+        if a.has_add_effect and ADD_EFFECT_STATUS[a.add_effect_message] and (a.add_effect_param or 0) > 0
+        and res.buffs[a.add_effect_param] then
+            return a.add_effect_param
+        end
+    end
+    return nil
+end
+
 local function inc_action(act)
+    -- A mob that starts or finishes casting can't be silenced: drop a Silence we got wrong
+    -- (no_hint: this says nothing about Silence's duration)
+    -- (category 8 param 24931 = begins casting; 28787 = interrupted, e.g. BY the Silence, so it's skipped)
+    if ((act.category == 8 and act.param == 24931) or act.category == 4)
+    and debuffed_mobs[act.actor_id] and debuffed_mobs[act.actor_id][6]
+    and not is_ally(act.actor_id) then
+        remove_debuff(act.actor_id, 6, {no_hint = true})
+    end
     if act.category == 4 then
         if act.param == 260 and act.targets[1].actions[1].message == 342 then
             local effect = act.targets[1].actions[1].param
@@ -514,7 +534,12 @@ local function inc_action(act)
                         if JA_SPELLS:contains(act.param) then
                             apply_ja_spells(tgt, act.param)
                         else
-                            if effect then
+                            if bm and effect and effect > 0 then
+                                -- Blue Magic's status on a damage spell is only a chance ("Additional
+                                -- effect"): apply it only when the game says it landed
+                                local landed = landed_add_effect(act.targets[i])
+                                if landed then apply_debuff(tgt, landed, act.param, duration) end
+                            elseif effect then
                                 apply_debuff(tgt, effect, act.param, duration)
                                 if is_helix_id(act.param) then helix_store_dmg(tgt, effect, act.targets[i].actions[1].param, act.param) end
                             elseif debuffs_map[spell] then

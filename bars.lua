@@ -574,7 +574,9 @@ function bars.update_kill_timer(bar)
                 bar.kill_timer_text.kill_time = time_since_kill
                 bar.kill_timer_text:color(192, 192, 192)
             else
-                bar.kill_timer_text.kill_time = string.format("Last Kill: %ds", time_since_kill)
+                local kind = ActionTracker and ActionTracker.pointKindLabel and ActionTracker:pointKindLabel()
+                bar.kill_timer_text.kill_time = kind and string.format("Last Kill (%s): %ds", kind, time_since_kill)
+                                                     or string.format("Last Kill: %ds", time_since_kill)
                 
                 local timer_color = get_kill_timer_color and get_kill_timer_color(time_since_kill)
                 if timer_color then

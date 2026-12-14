@@ -25,7 +25,7 @@ local MESSAGE_IDS = {
     tracked_debuff = {2, 19, 7, 28, 11},
     damaging_spell = {2, 252},
     non_damaging_spell = {75, 236, 237, 268, 270, 271},
-    kill = {809, 810}
+    kill = {809, 810, 718, 735, 371, 372, 8, 105, 253}
 }
 
 -- Convert to sets for faster lookup
@@ -36,6 +36,18 @@ local function createSet(array)
     end
     return set
 end
+
+-- Points gained from a kill, in the order the kill timer follows them: Exemplar, Capacity,
+-- Limit, Experience. The timer tracks the best kind you've earned in the last 5 minutes.
+local POINT_KIND = {
+    [809] = 'ep', [810] = 'ep',
+    [718] = 'cp', [735] = 'cp',
+    [371] = 'lp', [372] = 'lp',
+    [8] = 'xp', [105] = 'xp', [253] = 'xp',
+}
+local POINT_ORDER = {'ep', 'cp', 'lp', 'xp'}
+local POINT_LABEL = {ep = 'EP', cp = 'CP', lp = 'LP', xp = 'XP'}
+local POINT_WINDOW = 300   -- seconds; matches the "Too Long" cutoff
 
 local msg_sets = {}
 for name, ids in pairs(MESSAGE_IDS) do
@@ -65,6 +77,8 @@ ActionTracker = {
     
     kill_timer = {
         last_kill_time = 0,
+        last_gain = {},     -- kind -> os.time() of your last gain of that kind
+        kind = nil,         -- the kind the timer is following ('ep', 'cp', 'lp' or 'xp')
         enabled = true,
         chain_saver_enabled = false,
         chain_saver_ws = "NONE",
@@ -184,9 +198,11 @@ function ActionTracker:handleDeathPacket(data)
     
     local success, result = pcall(function()
         local p = packets.parse('incoming', data)
-        if p and p['Message'] and msg_sets.kill[p['Message']] then
-            self:handleKillEvent()
-        end
+        local kind = p and POINT_KIND[p['Message']]
+        if not kind then return end
+        local me = windower.ffxi.get_player()
+        if me and p['Player'] and p['Player'] ~= me.id then return end
+        self:recordPointGain(kind)
     end)
     
     if not success then
@@ -672,8 +688,37 @@ function ActionTracker:shouldShowThreat(threat_score, distance, mob_id, filter_s
     return true
 end
 
-function ActionTracker:handleKillEvent()
-    self.kill_timer.last_kill_time = os.time()
+-- The kind the timer follows: the first of EP, CP, LP, XP you've gained in the last 5 minutes.
+function ActionTracker:trackedPointKind(now_t)
+    local kt = self.kill_timer
+    kt.last_gain = kt.last_gain or {}
+    now_t = now_t or os.time()
+    for _, k in ipairs(POINT_ORDER) do
+        local t = kt.last_gain[k]
+        if t and now_t - t <= POINT_WINDOW then return k end
+    end
+    return nil
+end
+
+-- One kill can bring several messages (CP and XP, say). Only a gain of the kind being followed
+-- restarts the timer, so the timer measures that kind's chain.
+function ActionTracker:recordPointGain(kind, now_t)
+    local kt = self.kill_timer
+    kt.last_gain = kt.last_gain or {}
+    now_t = now_t or os.time()
+    kt.last_gain[kind] = now_t
+    local follow = self:trackedPointKind(now_t)
+    kt.kind = follow
+    if follow == kind then self:handleKillEvent(now_t) end
+end
+
+function ActionTracker:pointKindLabel()
+    local k = self.kill_timer.kind
+    return k and POINT_LABEL[k] or nil
+end
+
+function ActionTracker:handleKillEvent(now_t)
+    self.kill_timer.last_kill_time = now_t or os.time()
     
     if self.kill_timer.chain_saver_enabled then
         coroutine.wrap(function()
@@ -886,17 +931,20 @@ end
 
 function ActionTracker:resetKillTimer()
     self.kill_timer.last_kill_time = 0
+    self.kill_timer.last_gain, self.kill_timer.kind = {}, nil
     windower.add_to_chat(207, 'Kill Timer reset')
 end
 
 function ActionTracker:toggleChainSaver()
     self.kill_timer.chain_saver_enabled = not self.kill_timer.chain_saver_enabled
     windower.add_to_chat(207, 'Chain Saver: ' .. (self.kill_timer.chain_saver_enabled and 'ON' or 'OFF'))
+    if settings and settings.general then settings.general.chain_saver = self.kill_timer.chain_saver_enabled; settings:save() end
 end
 
 function ActionTracker:setChainSaverWS(ws_name)
     self.kill_timer.chain_saver_ws = ws_name or "NONE"
     windower.add_to_chat(207, 'Chain Saver WS set to: ' .. self.kill_timer.chain_saver_ws)
+    if settings and settings.general then settings.general.chain_saver_ws = self.kill_timer.chain_saver_ws; settings:save() end
 end
 
 function ActionTracker:showKillTimerStatus()
@@ -1144,6 +1192,7 @@ function ActionTracker:resetTrackedData()
     self.tracked_debuff = {}
     self.hp_tracker = {}
     self.kill_timer.last_kill_time = 0
+    self.kill_timer.last_gain, self.kill_timer.kind = {}, nil
     self.alert_system.current_alert = nil
 end
 

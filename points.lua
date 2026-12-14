@@ -184,7 +184,7 @@ function Points:expMessage(val, msg)
             cp.jp = math.min(cp.jp + math.floor(cp.current / cp.tnjp), cp.max_jp)
             cp.current = cp.current % cp.tnjp
         end
-    elseif msg == 8 or msg == 105 then
+    elseif msg == 8 or msg == 105 or msg == 253 then   -- 253 = EXP chain
         xp.registry[t] = (xp.registry[t] or 0) + val
         xp.total = xp.total + val
         xp.current = math.min(xp.current + val, 55999)
