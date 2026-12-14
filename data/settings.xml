@@ -102,6 +102,8 @@
             <alert_sounds>true</alert_sounds>
             <alerts>true</alerts>
             <auto_profiles>true</auto_profiles>
+            <chain_saver>false</chain_saver>
+            <chain_saver_ws>NONE</chain_saver_ws>
             <kill_timer>true</kill_timer>
         </general>
         <gil_bar>
@@ -300,6 +302,7 @@
                 <y>282.99374389648</y>
             </pos>
         </config_ui>
+        <custom_keys>scoreboard_bar.box|scoreboard_bar.font|target_bar.show_kill_timer|target_bar.show_prediction|target_bar.width</custom_keys>
         <debuff_details>
             <pos>
                 <x>1510</x>
@@ -346,6 +349,7 @@
         </pet_bar>
         <points_bar>
             <font_size>9</font_size>
+            <muffin_record>35926</muffin_record>
             <muffin_total>1814671</muffin_total>
             <pos>
                 <x>26.632446289062</x>
@@ -353,6 +357,7 @@
             </pos>
         </points_bar>
         <scoreboard_bar>
+            <font>Trebuchet MS</font>
             <pos>
                 <x>472.31097412109</x>
                 <y>780.34374237061</y>
@@ -402,8 +407,8 @@
                 <y>1087.5687866211</y>
             </button>
             <pos>
-                <x>760.71524047852</x>
-                <y>263.00625610351</y>
+                <x>611.50198364258</x>
+                <y>251.47500610351</y>
             </pos>
         </config_ui>
         <custom_keys>scoreboard_bar.box|scoreboard_bar.font|target_bar.show_kill_timer|target_bar.show_prediction|target_bar.width</custom_keys>
