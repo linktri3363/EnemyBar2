@@ -615,7 +615,7 @@ function bars.update_alerts(bar, target_id)
     if not bar or not bar.show_alerts then return end
     
     local success, err = pcall(function()
-        local current_alert = get_current_alert and get_current_alert() or nil
+        local current_alert = get_current_alert and get_current_alert(target_id) or nil
         
         if not current_alert then
             bars.hide_all_alerts(bar)
@@ -659,16 +659,20 @@ end
 
 -- Apply alert-specific visual styling
 function bars.apply_alert_styling(bar, current_alert)
-    if current_alert.is_critical or current_alert.is_emphasized then
+    if current_alert.alert_type == 'interrupt' then
+        -- Interrupted: no overlay, just a green "Interrupted!"
+        if bar.alert_overlay then bar.alert_overlay:hide() end
+        if bar.alert_text then bar.alert_text:color(150, 255, 150) end
+    elseif current_alert.is_critical or current_alert.is_emphasized then
         -- Critical alert - red overlay
         if bar.alert_overlay then
-            bar.alert_overlay:color(255, 0, 0, 200)
+            bar.alert_overlay:color(255, 0, 0); bar.alert_overlay:alpha(200)
             bar.alert_overlay:show()
         end
     elseif current_alert.alert_type == "magic" then
         -- Magic alert - purple overlay
         if bar.alert_overlay then
-            bar.alert_overlay:color(150, 50, 200, 150)
+            bar.alert_overlay:color(150, 50, 200); bar.alert_overlay:alpha(150)
             bar.alert_overlay:show()
         end
         if bar.alert_text then 
@@ -677,7 +681,7 @@ function bars.apply_alert_styling(bar, current_alert)
     else
         -- Weapon skill alert - orange overlay
         if bar.alert_overlay then
-            bar.alert_overlay:color(200, 120, 0, 150)
+            bar.alert_overlay:color(200, 120, 0); bar.alert_overlay:alpha(150)
             bar.alert_overlay:show()
         end
         if bar.alert_text then 

@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.9.8'
+_addon.version = '2.10.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -1593,7 +1593,8 @@ local defaults = {
     general = {
         auto_profiles=true,             -- job profiles switch on job change
         kill_timer=true, alerts=true, alert_sounds=true,
-        chain_saver=false, chain_saver_ws='NONE'
+        chain_saver=false, chain_saver_ws='NONE',
+        alert_duration=10, alert_emphasize='none'
     },
     custom_keys='none',                 -- settings changed in //eb config; job profiles skip them
     limbus_bar = {
@@ -1627,6 +1628,8 @@ ProfileManager.auto_switch = settings.general.auto_profiles ~= false
 ActionTracker.kill_timer.enabled = settings.general.kill_timer ~= false
 ActionTracker.alert_system.enabled = settings.general.alerts ~= false
 ActionTracker.alert_system.sounds_enabled = settings.general.alert_sounds ~= false
+ActionTracker.alert_system.alert_duration = tonumber(settings.general.alert_duration) or 10
+ActionTracker:loadEmphasized(settings.general.alert_emphasize)
 ActionTracker.kill_timer.chain_saver_enabled = settings.general.chain_saver == true
 ActionTracker.kill_timer.chain_saver_ws = settings.general.chain_saver_ws or 'NONE'
 

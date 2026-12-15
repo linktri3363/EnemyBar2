@@ -11,7 +11,10 @@ local MIN_PREDICTION_SAMPLES = 4
 local CLEANUP_FREQUENCY = 150
 local CHAIN_SAVER_START = 26
 local CHAIN_SAVER_END = 31
-local ALERT_DURATION = 3
+-- An alert stays up until the move lands or is interrupted; this caps it if we never see that.
+local ALERT_DURATION = 10
+local INTERRUPT_ALERT_SECONDS = 2
+local MAX_ALERTS = 50
 
 -- Message ID sets
 local MESSAGE_IDS = {
@@ -93,7 +96,8 @@ ActionTracker = {
         alert_duration = ALERT_DURATION,
         emphasized_abilities = {},
         last_alert_time = 0,
-        current_alert = nil
+        alerts = {},          -- actor_id -> alert (one per monster, so every bar can show its own)
+        current_alert = nil   -- the newest alert (kept for older callers)
     },
     
     cleanup_counter = 0
@@ -212,12 +216,13 @@ end
 
 function ActionTracker:handleActionAlerts(ai)
     if not self.alert_system.enabled or not ai or not ai.actor_id then return end
-    
-    local target_id = self:getAlertTargetId()
-    if not target_id or ai.actor_id ~= target_id then return end
-    
+    if ai.category ~= 7 and ai.category ~= 8 then return end
+
+    -- Monsters only: trusts, pets and players never raise alerts
+    local mob = windower.ffxi.get_mob_by_id(ai.actor_id)
+    if not mob or mob.spawn_type ~= 16 then return end
+
     local action_name, alert_type = self:parseActionData(ai)
-    
     if action_name then
         self:triggerActionAlert(action_name, alert_type, ai.actor_id)
     end
@@ -258,38 +263,70 @@ end
 
 function ActionTracker:getAlertTargetId()
     local target = windower.ffxi.get_mob_by_target('t')
-    if target and target.is_npc then
+    if target and target.spawn_type == 16 then
         return target.id
     end
-    
     local btarget = windower.ffxi.get_mob_by_target('bt')
     if btarget then
         return btarget.id
     end
-    
     return nil
 end
 
+-- Chat lines and sounds only for the monster you're fighting (target or battle target);
+-- every monster on a bar still gets the visual alert.
+function ActionTracker:isAlertFocus(actor_id)
+    if actor_id == 12345 then return true end   -- //eb alert test
+    for _, t in ipairs({'t', 'bt'}) do
+        local m = windower.ffxi.get_mob_by_target(t)
+        if m and m.id == actor_id then return true end
+    end
+    return false
+end
+
+function ActionTracker:clearAlert(actor_id)
+    local as = self.alert_system
+    as.alerts = as.alerts or {}
+    as.alerts[actor_id] = nil
+    if as.current_alert and as.current_alert.actor_id == actor_id then as.current_alert = nil end
+end
+
 function ActionTracker:triggerActionAlert(action_name, alert_type, actor_id)
+    local as = self.alert_system
+    as.alerts = as.alerts or {}
     local current_time = os.clock()
-    
-    self.alert_system.current_alert = {
+    local alert = {
         action_name = action_name,
         alert_type = alert_type,
         actor_id = actor_id,
         start_time = current_time,
+        duration = alert_type == 'interrupt' and INTERRUPT_ALERT_SECONDS or nil,
         is_emphasized = self:isActionEmphasized(action_name),
         is_critical = CRITICAL_ACTIONS[action_name] or false
     }
-    
-    self.alert_system.last_alert_time = current_time
-    
-    if self.alert_system.current_alert.is_critical then
-        windower.add_to_chat(207, 'CRITICAL ALERT: ' .. action_name .. '!')
+    as.alerts[actor_id] = alert
+    as.current_alert = alert
+    as.last_alert_time = current_time
+
+    -- keep the table small in busy zones
+    local n = 0
+    for _ in pairs(as.alerts) do n = n + 1 end
+    if n > MAX_ALERTS then
+        for id, a in pairs(as.alerts) do
+            if current_time - a.start_time > (a.duration or as.alert_duration) then as.alerts[id] = nil end
+        end
     end
-    
-    if self.alert_system.sounds_enabled then
-        self:playAlertSound(action_name, alert_type)
+
+    if not self:isAlertFocus(actor_id) or alert_type == 'interrupt' then return end
+    local level = (alert.is_critical or alert.is_emphasized) and 'critical'
+                  or (DANGEROUS_ACTIONS[action_name] and 'warning') or nil
+    if level == 'critical' then
+        windower.add_to_chat(207, 'CRITICAL ALERT: ' .. action_name .. '!')
+    elseif level == 'warning' then
+        windower.add_to_chat(207, 'WARNING: ' .. action_name)
+    end
+    if level and as.sounds_enabled then
+        self:playAlertSound(level)
     end
 end
 
@@ -299,28 +336,27 @@ function ActionTracker:isActionEmphasized(action_name)
     return self.alert_system.emphasized_abilities[clean_name] or false
 end
 
-function ActionTracker:playAlertSound(action_name, alert_type)
-    if self:isActionEmphasized(action_name) or CRITICAL_ACTIONS[action_name] then
-        windower.add_to_chat(207, 'CRITICAL: ' .. action_name .. '!')
-    elseif alert_type == "interrupt" then
-        windower.add_to_chat(207, 'Interrupted!')
-    elseif DANGEROUS_ACTIONS[action_name] then
-        windower.add_to_chat(207, 'WARNING: ' .. action_name)
-    end
+local ALERT_SOUNDS = { critical = 'sounds/critical.wav', warning = 'sounds/warning.wav' }
+function ActionTracker:playAlertSound(level)
+    local file = ALERT_SOUNDS[level]
+    if not file then return end
+    local path = windower.addon_path .. file
+    if windower.file_exists and not windower.file_exists(path) then return end
+    pcall(windower.play_sound, path)
 end
 
-function ActionTracker:getCurrentAlert()
-    if not self.alert_system.current_alert then return nil end
-    
-    local current_time = os.clock()
-    local elapsed = current_time - self.alert_system.current_alert.start_time
-    
-    if elapsed > self.alert_system.alert_duration then
-        self.alert_system.current_alert = nil
+-- The alert for one monster (or the newest alert, with no id), or nil once it has run its time.
+function ActionTracker:getCurrentAlert(actor_id)
+    local as = self.alert_system
+    as.alerts = as.alerts or {}
+    local alert
+    if actor_id then alert = as.alerts[actor_id] else alert = as.current_alert end
+    if not alert then return nil end
+    if os.clock() - alert.start_time > (alert.duration or as.alert_duration) then
+        self:clearAlert(alert.actor_id)
         return nil
     end
-    
-    return self.alert_system.current_alert
+    return alert
 end
 
 function ActionTracker:trackHPChanges(target_id, current_hp, current_time)
@@ -421,31 +457,28 @@ function ActionTracker:trackActions(ai)
     
     if ai.category == 1 then return end
 
-    -- Category 4 = spell lands/resolves. Mark the pending action complete and clear any alert.
-    if ai.category == 4 then
+    -- Monster action categories: 7 = readies a TP move, 11 = the TP move lands,
+    -- 8 = starts casting, 4 = the spell lands. 7/8 with param 28787 = interrupted.
+    -- When the move lands, mark it done (the name stays a few seconds) and end the alert.
+    if ai.category == 4 or ai.category == 11 then
         if self.tracked_actions[mob_id] then
             self.tracked_actions[mob_id].complete = true
             self.tracked_actions[mob_id].time = os.time()
         end
-        if self.alert_system.current_alert and self.alert_system.current_alert.actor_id == mob_id then
-            self.alert_system.current_alert = nil
-        end
-        return
-    end
-
-    -- Category 11 = spell or ability interrupted/cancelled. Clear action and alert.
-    if ai.category == 11 then
-        if self.tracked_actions[mob_id] then
-            self.tracked_actions[mob_id].complete = true
-            self.tracked_actions[mob_id].time = os.time()
-        end
-        if self.alert_system.current_alert and self.alert_system.current_alert.actor_id == mob_id then
-            self.alert_system.current_alert = nil
-        end
+        self:clearAlert(mob_id)
         return
     end
 
     if ai.category ~= 7 and ai.category ~= 8 then return end
+
+    -- Interrupted: end the move being shown (the "Interrupted!" alert comes from handleActionAlerts)
+    if ai.param == 28787 then
+        if self.tracked_actions[mob_id] then
+            self.tracked_actions[mob_id].complete = true
+            self.tracked_actions[mob_id].time = os.time()
+        end
+        return
+    end
     
     local action_data = {
         mob = mob_id,
@@ -464,12 +497,7 @@ function ActionTracker:trackActions(ai)
                     action_data.ability = skill_data
                     action_data.is_dangerous = DANGEROUS_ACTIONS[skill_data.name] or DANGEROUS_ACTIONS[skill_data.en] or false
                 end
-                -- TP moves resolve in the same packet they start; mark complete immediately
-                -- and clear any existing alert for this mob since the move has landed.
-                if self.alert_system.current_alert and self.alert_system.current_alert.actor_id == mob_id then
-                    self.alert_system.current_alert = nil
-                end
-                action_data.complete = true
+                -- The move lands later as category 11 (handled above)
             elseif ai.category == 8 then
                 local spell_data = res.spells[param]
                 if spell_data then
@@ -845,7 +873,7 @@ end
 function ActionTracker:handleTestCommand(args)
     local test_target_id = nil
     local target = windower.ffxi.get_mob_by_target('t')
-    if target and target.is_npc then
+    if target and target.spawn_type == 16 then
         test_target_id = target.id
         windower.add_to_chat(207, 'Testing alert on target: ' .. target.name)
     else
@@ -879,6 +907,7 @@ function ActionTracker:setAlertDuration(duration)
     if duration and duration > 0 then
         self.alert_system.alert_duration = duration
         windower.add_to_chat(207, 'Alert Duration set to: ' .. duration .. ' seconds')
+        if settings and settings.general then settings.general.alert_duration = duration; settings:save() end
     end
 end
 
@@ -887,6 +916,7 @@ function ActionTracker:addEmphasizedAbility(ability_name)
     local clean_name = ability_name:gsub("%s+", ""):lower()
     self.alert_system.emphasized_abilities[clean_name] = true
     windower.add_to_chat(207, 'Added emphasis for: ' .. ability_name)
+    self:saveEmphasized()
 end
 
 function ActionTracker:removeEmphasizedAbility(ability_name)
@@ -894,6 +924,25 @@ function ActionTracker:removeEmphasizedAbility(ability_name)
     local clean_name = ability_name:gsub("%s+", ""):lower()
     self.alert_system.emphasized_abilities[clean_name] = nil
     windower.add_to_chat(207, 'Removed emphasis for: ' .. ability_name)
+    self:saveEmphasized()
+end
+
+-- Emphasized abilities are kept in settings.general.alert_emphasize as a comma list
+function ActionTracker:saveEmphasized()
+    if not (settings and settings.general) then return end
+    local names = {}
+    for k in pairs(self.alert_system.emphasized_abilities) do names[#names + 1] = k end
+    table.sort(names)
+    settings.general.alert_emphasize = #names > 0 and table.concat(names, ',') or 'none'
+    settings:save()
+end
+
+function ActionTracker:loadEmphasized(str)
+    self.alert_system.emphasized_abilities = {}
+    if type(str) ~= 'string' or str == '' or str == 'none' then return end
+    for name in str:gmatch('[^,]+') do
+        self.alert_system.emphasized_abilities[name:gsub('%s+', ''):lower()] = true
+    end
 end
 
 function ActionTracker:listEmphasizedAbilities()
@@ -1039,10 +1088,7 @@ function ActionTracker:purgeMob(mob_id)
     self.tracked_actions[mob_id] = nil
     self.tracked_debuff[mob_id] = nil
     self.hp_tracker[mob_id] = nil
-    local alert = self.alert_system.current_alert
-    if alert and alert.actor_id == mob_id then
-        self.alert_system.current_alert = nil
-    end
+    self:clearAlert(mob_id)
 end
 
 -- 0x00E entity update: update-mask bit 0x20 flags a despawn.
@@ -1194,11 +1240,12 @@ function ActionTracker:resetTrackedData()
     self.kill_timer.last_kill_time = 0
     self.kill_timer.last_gain, self.kill_timer.kind = {}, nil
     self.alert_system.current_alert = nil
+    self.alert_system.alerts = {}
 end
 
 -- Helper functions for external access
-function get_current_alert()
-    return ActionTracker:getCurrentAlert()
+function get_current_alert(actor_id)
+    return ActionTracker:getCurrentAlert(actor_id)
 end
 
 function get_death_prediction(target_id)

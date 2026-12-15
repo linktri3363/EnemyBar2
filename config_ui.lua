@@ -68,7 +68,7 @@ local function bar_rows(extra)
         {t = 'bool', k = 'show_debuff', label = 'Status icons', help = 'Sleep / bind / petrify / terror icons on the bar.'},
         {t = 'bool', k = 'show_prediction', label = 'Death countdown', help = 'Seconds until the monster dies, worked out from how fast its HP is falling.'},
         {t = 'bool', k = 'show_kill_timer', label = 'Last kill timer', help = 'Time since your last kill (for chains).'},
-        {t = 'bool', k = 'show_alerts', label = 'Action alerts', help = 'Flash and sound when the monster starts a dangerous move.'},
+        {t = 'bool', k = 'show_alerts', label = 'Action alerts', help = 'Flash the move name when this monster readies a TP move or starts casting.'},
     }
     for _, r in ipairs(extra or {}) do rows[#rows + 1] = r end
     return rows
@@ -114,7 +114,11 @@ local TABS = {
          help = 'Warn when a monster starts a dangerous move.'},
         {t = 'bool', label = 'Alert sounds', get = function() return ActionTracker.alert_system.sounds_enabled end,
          set = function(v) ActionTracker.alert_system.sounds_enabled = v; settings.general.alert_sounds = v end, apply = 'live',
-         help = 'Play a sound with the alerts.'},
+         help = 'Sound for critical and dangerous moves by the monster you are fighting.'},
+        {t = 'num', label = 'Alert time limit', min = 3, max = 30, step = 1, suffix = 's', key = 'alert.duration',
+         get = function() return ActionTracker.alert_system.alert_duration end,
+         set = function(v) ActionTracker.alert_system.alert_duration = v; settings.general.alert_duration = v end, apply = 'live',
+         help = 'An alert ends when the move lands or is interrupted; this is the most it can stay up.'},
         {t = 'bool', label = 'Track alliance aggro', key = 'tracking.alliance', get = function() return settings.tracking.alliance end,
          set = function(v) settings.tracking.alliance = v end, apply = 'tracking',
          help = "Monsters attacking anyone in your alliance, not just your party."},
