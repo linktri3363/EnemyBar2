@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.10.0'
+_addon.version = '2.10.1'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -356,7 +356,7 @@ function EnemyBar:updateDemoBar(bar, show)
         bars.update_enmity(bar, "Party Member", {red=102, green=255, blue=255})
         bars.update_status(bar, {})
         bars.set_name_color(bar, {red=255, green=180, blue=180})
-        bars.update_kill_timer(bar)
+        bars.update_kill_timer(bar, true)
         bars.update_alerts(bar, 12345)
     else
         bars.hide(bar)

@@ -559,7 +559,7 @@ function bars.update_threat_display(bar, threat_score)
 end
 
 -- Update kill timer display
-function bars.update_kill_timer(bar)
+function bars.update_kill_timer(bar, preview)
     if not bar or not bar.show_kill_timer or not bar.kill_timer_text then 
         if bar.kill_timer_text then bar.kill_timer_text:hide() end
         if bar.chain_saver_indicator then bar.chain_saver_indicator:hide() end
@@ -568,12 +568,22 @@ function bars.update_kill_timer(bar)
     
     local success, err = pcall(function()
         local time_since_kill = get_time_since_kill and get_time_since_kill() or nil
-        
-        if time_since_kill then
-            if type(time_since_kill) == "string" then
-                bar.kill_timer_text.kill_time = time_since_kill
-                bar.kill_timer_text:color(192, 192, 192)
+
+        -- Nothing to count (no kill yet, or none in 5 minutes): hide it, except in setup mode
+        if not time_since_kill or type(time_since_kill) == "string" then
+            if bar.chain_saver_indicator then bar.chain_saver_indicator:hide() end
+            if preview then
+                bar.kill_timer_text.kill_time = "Last Kill: --"
+                bar.kill_timer_text:color(150, 150, 150)
+                bar.kill_timer_text:show()
             else
+                bar.kill_timer_text:hide()
+            end
+            return
+        end
+
+        if time_since_kill then
+            do
                 local kind = ActionTracker and ActionTracker.pointKindLabel and ActionTracker:pointKindLabel()
                 bar.kill_timer_text.kill_time = kind and string.format("Last Kill (%s): %ds", kind, time_since_kill)
                                                      or string.format("Last Kill: %ds", time_since_kill)
