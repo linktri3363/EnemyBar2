@@ -458,8 +458,11 @@
         </pet_bar>
         <points_bar>
             <font_size>9</font_size>
+            <merit_cache>
+                <limit>6745</limit>
+            </merit_cache>
             <muffin_record>35926</muffin_record>
-            <muffin_total>1851062</muffin_total>
+            <muffin_total>1854095</muffin_total>
             <pos>
                 <x>26.632446289062</x>
                 <y>1.3812497854233</y>
