@@ -16,6 +16,7 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
 - **Kill Timer** - Track time since last kill with chain saver functionality
 - **Job-Specific Profiles** - Auto-switching configurations optimized per job
 - **Limbus Chest Tracker** - Tracks the four treasure chests in Apollyon and Temenos (formerly the LimbusHelper addon)
+- **Odyssey Panel** - Segments (this run, total, best run), moglophone timer, Moglophone IIs, amplifiers and your target's resistances, in Rabao and inside Odyssey (the display half of OdyPro)
 - **TargetInfo** - Target's ID, hex ID and movement speed (formerly the TargetInfo addon)
 - **Debuff Icons** - Your party's debuffs on the target, as icons with timers on the target bar (formerly the Debuffing addon)
 - **Gil** - Your current gil with a coin icon, movable like the other modules (formerly giltracker)
@@ -41,6 +42,7 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
    - `actionTracking.lua` - Action and threat tracking
    - `bars.lua` - UI rendering system
    - `limbus.lua` - Limbus chest tracker
+   - `odyssey.lua`, `odyssey_resistances.lua`, `odyssey_types.lua` - Odyssey panel
    - `targetinfo.lua` - Target ID / hex ID / speed
    - `debuffs.lua`, `debuffs_bluemagic.lua` - Debuff tracking and icons
    - `points.lua`, `points_data.lua` - Points and muffin tracker
@@ -456,6 +458,29 @@ It works with Mote's framework, Selindrile's framework, or a lua with no framewo
 It only adds pieces on top of the weapon skill set your lua already chose, only for weapon skills, and only on
 the monster EB2 measured. Your own `//gs c` commands keep working. EB2 makes the decision, so improvements to
 EB2's math never require changes to your lua.
+
+## Odyssey Panel
+
+Shows in Rabao and inside Odyssey (turn either off in `//eb config`, Odyssey tab):
+
+- **Segments** you hold, earned **this run** (colored red to purple as it grows past 2,500 / 5,000 / 7,500 / 12,000 / 14,000), and your **best run**.
+- **Moglophone**: Held, Ready, or how long until you can pick up the next one, with a chat note when it's ready.
+- **Moglophone IIs** and **Moogle Amplifiers** out of 3 (amplifiers counted across every bag), and in Sheol Gaol whether you're **Amplified**.
+- Inside Sheol A/B/C: your target's **slashing / piercing / blunt** resistances (best in green, worst in red) and its **weak and strong elements**.
+
+It's passive: it reads what the game already sends. Segments update as you earn them, and whenever you open the Currencies menu. The moglophone timer is shared with **SeggsyTime** (the Odyssey automation addon), so either addon keeps the other up to date.
+
+```
+//eb ody on / off              - The panel
+//eb ody rabao [on|off]        - Show it in Rabao
+//eb ody anywhere [on|off]     - Show it everywhere
+//eb ody res [on|off]          - Target resistances inside Sheol
+//eb ody alert [on|off]        - Chat note when your next moglophone is ready
+//eb ody mog [hours]           - Time to your next moglophone (or set it by hand)
+//eb ody best reset            - Clear your best run
+```
+
+Resistance data from SheolHelper by Marian Arlt (BSD 3-Clause, `licenses/SheolHelper-LICENSE.txt`), with additions. Odyssey facts (segment message, key item numbers) as established by OdyPro. No OdyPro code is used. If you use OdyPro for its display, you can unload it.
 
 ## Limbus Chest Tracker
 

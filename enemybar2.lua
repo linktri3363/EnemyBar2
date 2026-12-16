@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.13.1'
+_addon.version = '2.14.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -20,6 +20,7 @@ local packets = require('packets')
 require('bars')
 require('actionTracking')
 require('limbus')
+require('odyssey')
 require('targetinfo')
 require('pdif')
 require('petbar')
@@ -293,6 +294,7 @@ function EnemyBar:initializeBars()
 
         -- Text modules (limbus.lua, targetinfo.lua)
         Limbus:initialize(settings.limbus_bar)
+        Odyssey:initialize(settings.odyssey_bar)
         TargetInfo:initialize(settings.targetinfo_bar)
         Pdif:initialize(settings.pdif_bar)
         Pet:initialize(settings.pet_bar)
@@ -823,6 +825,8 @@ function EnemyBar:handleCommand(c, ...)
             Points:handleCommand(args)
         elseif c == 'limbus' or c == 'lh' then
             Limbus:handleCommand(args)
+        elseif c == 'ody' or c == 'odyssey' then
+            Odyssey:handleCommand(args)
         elseif c == 'config' or c == 'ui' or c == 'settings' or c == 'menu' then
             ConfigUI:toggle()
         elseif c == 'button' then
@@ -1027,6 +1031,7 @@ function EnemyBar:showHelp()
         '16. sb/scoreboard [help] - Alliance damage meter with DPS, stats and chat reports (replaces Scoreboard)',
         '17. config (or ui) - Settings window for every component',
         '18. button [lock/unlock/reset] - Show/hide the EB2 button (opens the settings); lock or move it back',
+        '19. ody/odyssey [help] - Odyssey panel in Rabao and Sheol: segments, moglophones, amps, target resistances',
         '',
         'NEW in v2.3 - v2.9:',
         '• Scoreboard damage meter (formerly the Scoreboard addon)',
@@ -1208,6 +1213,10 @@ local function mainUpdate()
     local ok, lerr = pcall(Limbus.update, Limbus, EnemyBar.state.setup)
     if not ok then
         windower.add_to_chat(123, 'EnemyBar: Limbus update error - ' .. tostring(lerr))
+    end
+    ok, lerr = pcall(Odyssey.update, Odyssey, EnemyBar.state.setup)
+    if not ok then
+        windower.add_to_chat(123, 'EnemyBar: Odyssey update error - ' .. tostring(lerr))
     end
     ok, lerr = pcall(TargetInfo.update, TargetInfo, EnemyBar.state.setup)
     if not ok then
@@ -1429,7 +1438,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
         
         -- Modules first: the debuff icons sit on top of the target bar, so they
         -- must win the click (they only slide sideways along the bar)
-        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, TargetInfo, Pdif, Pet, Points, Gil, Scoreboard}) do
+        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, Odyssey, TargetInfo, Pdif, Pet, Points, Gil, Scoreboard}) do
             if module:hover(x, y) then
                 dragged = {module = module, x = x, y = y}
                 return true
@@ -1468,6 +1477,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
             settings.focustarget_bar.pos = {x=EnemyBar.bars.focustarget.x, y=EnemyBar.bars.focustarget.y}
             settings.aggro_bar.pos = {x=EnemyBar.bars.aggro[1].x, y=EnemyBar.bars.aggro[1].y}
             settings.limbus_bar.pos = {x=Limbus.x, y=Limbus.y}
+            settings.odyssey_bar.pos = {x=Odyssey.x, y=Odyssey.y}
             settings.targetinfo_bar.pos = {x=TargetInfo.x, y=TargetInfo.y}
             settings.pdif_bar.pos = {x=Pdif.x, y=Pdif.y}
             settings.pet_bar.pos = {x=Pet.x, y=Pet.y}
@@ -1607,6 +1617,12 @@ local defaults = {
         pos={x=150,y=500},
         font='Grammara', font_size=8, row_spacing=14,
         show=true, show_anywhere=false
+    },
+    odyssey_bar = {
+        pos={x=150,y=320},
+        font='Grammara', font_size=0,   -- 0 = match the Points line's font size
+        show=true, show_rabao=true, show_anywhere=false, show_res=true, mog_alert=true,
+        seg_msg=7249, seg_total=0, seg_record=0, run=0, run_start=0
     }
 }
 

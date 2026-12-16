@@ -242,6 +242,15 @@ local TABS = {
         {t = 'bool', k = 'reset_filters', label = 'Reset clears filters', help = 'Resetting the meter also clears any mob filters.'},
         {t = 'bool', k = 'one_per_line', label = 'One player per line', help = 'Each player on their own line.'},
     }},
+    {name = 'Odyssey', s = 'odyssey_bar', rows = {
+        {t = 'bool', k = 'show', label = 'Show', help = 'Segments, moglophones, amplifiers and target resistances, in Rabao and Odyssey.'},
+        {t = 'bool', k = 'show_rabao', label = 'Show in Rabao', help = 'Also show it in Rabao (where the Odyssey moogle is).'},
+        {t = 'bool', k = 'show_anywhere', label = 'Show everywhere', help = 'Show it in every zone.'},
+        {t = 'bool', k = 'show_res', label = 'Target resistances', help = "Inside Sheol: your target's slashing / piercing / blunt resistances and weak / strong elements."},
+        {t = 'bool', k = 'mog_alert', label = 'Moglophone ready alert', help = 'A chat note when your next moglophone can be picked up.'},
+        {t = 'font', k = 'font', label = 'Font', help = 'Font for the panel.'},
+        auto_size(nil, 'Text size. auto (0) matches the Points line.'),
+    }},
     {name = 'Limbus', s = 'limbus_bar', rows = {
         {t = 'bool', k = 'show', label = 'Show', help = 'Apollyon / Temenos chest tracker.'},
         {t = 'bool', k = 'show_anywhere', label = 'Show outside Limbus', help = 'Also show it outside Apollyon and Temenos.'},
