@@ -46,6 +46,7 @@ local DEFAULT_CFG = {
     alli_dps = true,
     reset_filters = true,
     show_button = true,     -- the "SB" button that brings a hidden meter back
+    mode = 'dps',           -- what the meter shows: dps, acc, crit, ws, racc (the Mode button cycles)
     button = nil,           -- its own position (independent of the meter; starts beside the EB2 button)
     one_per_line = false,
 }
@@ -444,7 +445,19 @@ end
 local FOOTER_BUTTONS = {
     {id = 'reset',  label = 'Reset',  bg = {200, 45, 45, 60}, hover = {230, 120, 95, 40}},
     {id = 'report', label = 'Report', bg = {200, 40, 60, 95}, hover = {230, 70, 120, 190}},
+    {id = 'mode',   label = 'DPS',    bg = {200, 70, 45, 95}, hover = {230, 150, 90, 190}},   -- label = current mode
 }
+
+-- Display modes. cols = the three column headings; the Mode button shows `short`.
+local MODES = {
+    {id = 'dps',  short = 'DPS',   title = 'DPS',             cols = {'Total', 'Pct', 'DPS'}},
+    {id = 'acc',  short = 'Acc',   title = 'Accuracy',        cols = {'Hits', 'Swings', 'Acc'},     stat = 'acc'},
+    {id = 'crit', short = 'Crit',  title = 'Crit Rate',       cols = {'Crits', 'Hits', 'Crit'},     stat = 'crit'},
+    {id = 'ws',   short = 'WS',    title = 'Weapon Skills',   cols = {'WS', 'WS Acc', 'Avg'},       stat = 'wsavg'},
+    {id = 'racc', short = 'R.Acc', title = 'Ranged Accuracy', cols = {'Hits', 'Shots', 'R.Acc'},    stat = 'racc'},
+}
+local MODE_BY_ID = {}
+for i, m in ipairs(MODES) do m.index = i; MODE_BY_ID[m.id] = m end
 local REPORT_COOLDOWN = 3   -- seconds between Report clicks (no party-chat spam)
 
 local function format_int(n)
@@ -458,7 +471,7 @@ function Scoreboard:destroyDisplay()
     if self.box_made then windower.prim.delete(BOX_NAME); self.box_made = false end
     for _, e in ipairs(self.elements or {}) do e:destroy() end
     self.elements, self.rows, self.header, self.footer, self.labels = {}, {}, nil, nil, nil
-    self.fbtn = nil
+    self.fbtn, self.label_str = nil, nil
     self.shown = false
 end
 
@@ -482,6 +495,7 @@ function Scoreboard:initialize(cfg)
     self.header = new_text(cfg, 0.9)
     self.labels = {total = new_text(cfg, 0.8), pct = new_text(cfg, 0.8), dps = new_text(cfg, 0.8)}
     self.labels.total:text('Total'); self.labels.pct:text('Pct'); self.labels.dps:text('DPS')
+    self.label_str = nil
     self.elements = {self.header, self.labels.total, self.labels.pct, self.labels.dps}
     for i = 1, cfg.numplayers do
         local row = {
@@ -548,16 +562,23 @@ function Scoreboard:draw(header, lines, footer)
     for i, row in ipairs(self.rows) do
         local l = lines[i]
         if l then
-            local s = {total = format_int(l[2]),
+            local s = l.cols and {total = l.cols[1], pct = l.cols[2], dps = l.cols[3]}
+                   or {total = format_int(l[2]),
                        pct = l[3] > 0 and ('%.1f%%'):format(100 * l[2] / l[3]) or '0%',
                        dps = tostring(l[5] or '')}
             strs[i] = s
             row.total:text(s.total); row.pct:text(s.pct); row.dps:text(s.dps)
         end
     end
+    local heads = (self.demo and MODES[1] or self:modeInfo()).cols   -- setup mode shows DPS sample rows
+    local head = {total = heads[1], pct = heads[2], dps = heads[3]}
+    for k, t in pairs(self.labels) do
+        if not self.label_str or self.label_str[k] ~= head[k] then t:text(head[k]) end
+    end
+    self.label_str = head
     local col_w = {}
     for _, k in ipairs({'total', 'pct', 'dps'}) do
-        local lw = text_width(self.labels[k], k == 'total' and 'Total' or (k == 'pct' and 'Pct' or 'DPS'), fs * 0.8)
+        local lw = text_width(self.labels[k], head[k], fs * 0.8)
         col_w[k] = lw
         for i, s in pairs(strs) do col_w[k] = math.max(col_w[k], text_width(self.rows[i][k], s[k], fs)) end
     end
@@ -572,9 +593,9 @@ function Scoreboard:draw(header, lines, footer)
     self.header:pos(x, y)
     self.header:show()
     local label_y = y + math.floor(fs * 1.6 + 0.5)
-    place(self.labels.total, 'Total', right.total, label_y, fs * 0.8)
-    place(self.labels.pct, 'Pct', right.pct, label_y, fs * 0.8)
-    place(self.labels.dps, 'DPS', right.dps, label_y, fs * 0.8)
+    place(self.labels.total, head.total, right.total, label_y, fs * 0.8)
+    place(self.labels.pct, head.pct, right.pct, label_y, fs * 0.8)
+    place(self.labels.dps, head.dps, right.dps, label_y, fs * 0.8)
     for _, l in pairs(self.labels) do if #lines > 0 then l:show() else l:hide() end end
 
     local top = lines[1] and lines[1][2] or 0
@@ -582,7 +603,7 @@ function Scoreboard:draw(header, lines, footer)
     for i, row in ipairs(self.rows) do
         local l = lines[i]
         if l then
-            local frac = (top > 0 and l[2] > 0) and math.min(1, l[2] / top) or 0
+            local frac = l.frac or ((top > 0 and l[2] > 0) and math.min(1, l[2] / top) or 0)
             local c = COLORS[l[4]] or COLORS.other
             row.bg:pos(x, ry); row.bg:show()
             row.fg:color(c[1], c[2], c[3])
@@ -624,9 +645,12 @@ function Scoreboard:draw(header, lines, footer)
         local edge = right.dps
         for _, def in ipairs(FOOTER_BUTTONS) do
             local b = self.fbtn[def.id]
-            if #lines > 0 then
+            local label = def.id == 'mode' and self:modeInfo().short or def.label
+            if b.label_str ~= label then b.txt:text(label); b.label_str = label end
+            -- the Mode button stays even with nothing to show, so you can switch back
+            if #lines > 0 or (def.id == 'mode' and self:modeInfo().id ~= 'dps') then
                 local bfs = fs * 0.8
-                local tw = text_width(b.txt, def.label, bfs)
+                local tw = text_width(b.txt, label, bfs)
                 local bw, bh = tw + 10, math.floor(fs * 1.45 + 0.5)
                 local bx, by = edge - bw, ry + 2
                 local c = b.hover and def.hover or def.bg
@@ -661,7 +685,8 @@ function Scoreboard:reportToParty()
     local t = now()
     if self.last_report and t - self.last_report < REPORT_COOLDOWN then return end
     self.last_report = t
-    self:reportSummary('p')
+    local mode = self:modeInfo()
+    if mode.stat then self:reportStat(mode.stat, nil, 'p') else self:reportSummary('p') end
 end
 
 function Scoreboard:footerButtonAt(x, y)
@@ -691,8 +716,18 @@ function Scoreboard:handleClick(type, x, y, delta)
         local pressed = self.fbtn_pressed
         self.fbtn_pressed = nil
         if id == pressed then
-            if id == 'reset' then self:resetNow() elseif id == 'report' then self:reportToParty() end
+            if id == 'reset' then self:resetNow()
+            elseif id == 'report' then self:reportToParty()
+            elseif id == 'mode' then self:cycleMode(1) end
         end
+        return true
+    elseif type == 4 then          -- right button down: the Mode button goes back one
+        self.fbtn_rpressed = id
+        return id ~= nil
+    elseif type == 5 and self.fbtn_rpressed then
+        local pressed = self.fbtn_rpressed
+        self.fbtn_rpressed = nil
+        if id == pressed and id == 'mode' then self:cycleMode(-1) end
         return true
     end
     return false
@@ -823,19 +858,93 @@ function Scoreboard:render(setup_mode)
         if c.active or c.seconds > 1 then status = status .. ' (' .. clock_string(c.seconds) .. ')' end
         header = 'Scoreboard   DPS: ' .. status .. '   Mobs: ' .. self:filterString()
 
-        local list, total = self:damageTable()
-        lines = {}
-        for i, v in ipairs(list) do
-            if i > self.cfg.numplayers then break end
-            lines[i] = {v[1], v[2], total, self:rowKind(v[1]), self:dpsString(v[2])}
-        end
-        if #lines == 0 then
-            footer = 'Waiting for results...'
-        elseif self.cfg.alli_dps and c.seconds > 0 then
-            footer = ('Alliance DPS  %.1f'):format(total / c.seconds)
+        local mode = self:modeInfo()
+        if mode.stat then
+            header = 'Scoreboard   ' .. mode.title .. '   Mobs: ' .. self:filterString()
+            lines, footer = self:modeLines(mode)
+        else
+            local list, total = self:damageTable()
+            lines = {}
+            for i, v in ipairs(list) do
+                if i > self.cfg.numplayers then break end
+                lines[i] = {v[1], v[2], total, self:rowKind(v[1]), self:dpsString(v[2])}
+            end
+            if #lines == 0 then
+                footer = 'Waiting for results...'
+            elseif self.cfg.alli_dps and c.seconds > 0 then
+                footer = ('Alliance DPS  %.1f'):format(total / c.seconds)
+            end
         end
     end
+    self.demo = setup_mode and true or false
     self:draw(header, lines, footer)
+    self.demo = false
+end
+
+-- ---------------------------------------------------------------------------
+-- Display modes (DPS, Accuracy, Crit, WS, Ranged)
+-- ---------------------------------------------------------------------------
+function Scoreboard:modeInfo()
+    return MODE_BY_ID[self.cfg and self.cfg.mode] or MODES[1]
+end
+
+function Scoreboard:setMode(id, quiet)
+    local m = MODE_BY_ID[id]
+    if not m then return false end
+    self.cfg.mode = m.id
+    if settings then settings:save() end
+    self.last_draw = -1e9
+    if not quiet then say('Showing ' .. m.title .. '.') end
+    return true
+end
+
+function Scoreboard:cycleMode(step)
+    local i = self:modeInfo().index + (step or 1)
+    if i > #MODES then i = 1 elseif i < 1 then i = #MODES end
+    self:setMode(MODES[i].id, true)
+end
+
+-- Rows for a stat mode: {name, sort value, 0, kind, cols = {3 strings}, frac = bar fill}
+function Scoreboard:modeLines(mode)
+    local rows, sum_good, sum_n = {}, 0, 0
+    if mode.id == 'ws' then
+        local acc = self:queryStat('wsacc')
+        for name, v in pairs(self:queryStat('wsavg')) do
+            if v[2] > 0 then
+                local a = acc[name] or {0, 0}
+                rows[#rows + 1] = {name, v[1], 0, self:rowKind(name),
+                    cols = {tostring(v[2]), a[2] > 0 and ('%.0f%%'):format(100 * a[1]) or '-', format_int(v[1])}}
+                sum_good, sum_n = sum_good + v[1] * v[2], sum_n + v[2]
+            end
+        end
+        table.sort(rows, function(a, b) return a[2] > b[2] end)
+        local top = rows[1] and rows[1][2] or 0
+        for _, r in ipairs(rows) do r.frac = top > 0 and r[2] / top or 0 end
+    else
+        for name, v in pairs(self:queryStat(mode.stat)) do
+            if v[2] > 0 then
+                local good = math.floor(v[1] * v[2] + 0.5)
+                rows[#rows + 1] = {name, v[1], 0, self:rowKind(name), frac = v[1],
+                    cols = {format_int(good), format_int(v[2]), ('%.1f%%'):format(100 * v[1])}}
+                sum_good, sum_n = sum_good + good, sum_n + v[2]
+            end
+        end
+        table.sort(rows, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+    end
+    local lines = {}
+    for i, r in ipairs(rows) do
+        if i > self.cfg.numplayers then break end
+        lines[i] = r
+    end
+    local footer
+    if #lines == 0 then
+        footer = 'No ' .. mode.title:lower() .. ' data yet'
+    elseif mode.id == 'ws' then
+        footer = ('Alliance WS Avg  %s'):format(format_int(sum_good / sum_n))
+    else
+        footer = ('Alliance %s  %.1f%%'):format(mode.short, 100 * sum_good / sum_n)
+    end
+    return lines, footer
 end
 
 -- True once nothing has been recorded for idle_minutes (when idle auto-hide is on).
@@ -1051,6 +1160,7 @@ local HELP = {
     '  show / hide         Show or hide the display; parsing continues while hidden',
     '  reset               Clear all damage and the DPS clock',
     '  report [mode [name]]          Send damage to chat (s, p, l, l2, t <name>, echo...)',
+    '  mode [dps|acc|crit|ws|racc]   What the meter shows (no name = next). Also the Mode button.',
     '  rs <stat> [player] [mode [name]]   Send a stat to chat',
     '  stat <stat> [player]          Show a stat in your chat log',
     '    Stats: mavg mrange critavg critrange ravg rrange rcritavg rcritrange acc racc crit rcrit wsavg wsacc',
@@ -1086,6 +1196,12 @@ function Scoreboard:handleCommand(args)
         if cmd == 'visible' then cfg.hidden = not cfg.hidden else cfg.hidden = (cmd == 'hide') end
         self.last_activity = now()   -- showing it counts as activity, so it doesn't vanish straight away
         save_and(cfg.hidden and 'Display hidden; still parsing.' or 'Display shown.')
+    elseif cmd == 'mode' then
+        local v = (args[2] or ''):lower()
+        local alias = {dps = 'dps', damage = 'dps', acc = 'acc', accuracy = 'acc', crit = 'crit',
+                       ws = 'ws', wsavg = 'ws', racc = 'racc', ranged = 'racc'}
+        if v == '' then self:cycleMode(1); say('Showing ' .. self:modeInfo().title .. '.')
+        elseif not (alias[v] and self:setMode(alias[v])) then say('Modes: dps, acc, crit, ws, racc', 123) end
     elseif cmd == 'button' then
         local v = (args[2] or ''):lower()
         if v == 'reset' then

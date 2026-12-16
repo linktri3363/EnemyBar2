@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.11.0'
+_addon.version = '2.12.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
