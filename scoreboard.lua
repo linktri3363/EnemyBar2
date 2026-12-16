@@ -45,6 +45,8 @@ local DEFAULT_CFG = {
     fellow = true,
     alli_dps = true,
     reset_filters = true,
+    show_button = true,     -- the "SB" button that brings a hidden meter back
+    button = nil,           -- its own position (independent of the meter; starts beside the EB2 button)
     one_per_line = false,
 }
 
@@ -438,8 +440,12 @@ local function new_image(file, w, h, rgb, alpha)
     })
 end
 
-local RESET_BG     = {200, 45, 45, 60}      -- alpha, r, g, b
-local RESET_BG_HOV = {230, 120, 95, 40}
+-- Footer buttons, right to left from the DPS column's edge. Colors: alpha, r, g, b.
+local FOOTER_BUTTONS = {
+    {id = 'reset',  label = 'Reset',  bg = {200, 45, 45, 60}, hover = {230, 120, 95, 40}},
+    {id = 'report', label = 'Report', bg = {200, 40, 60, 95}, hover = {230, 70, 120, 190}},
+}
+local REPORT_COOLDOWN = 3   -- seconds between Report clicks (no party-chat spam)
 
 local function format_int(n)
     local s = tostring(math.floor(n + 0.5))
@@ -452,7 +458,7 @@ function Scoreboard:destroyDisplay()
     if self.box_made then windower.prim.delete(BOX_NAME); self.box_made = false end
     for _, e in ipairs(self.elements or {}) do e:destroy() end
     self.elements, self.rows, self.header, self.footer, self.labels = {}, {}, nil, nil, nil
-    self.reset_bg, self.reset_txt, self.reset_rect = nil, nil, nil
+    self.fbtn = nil
     self.shown = false
 end
 
@@ -491,17 +497,21 @@ function Scoreboard:initialize(cfg)
     end
     self.footer = new_text(cfg, 0.9)
     table.insert(self.elements, self.footer)
-    -- Reset button on the footer row, right-aligned under the Total / Pct / DPS columns
-    self.reset_bg = images.new({
-        pos = {x = 0, y = 0}, visible = false,
-        color = {alpha = RESET_BG[1], red = RESET_BG[2], green = RESET_BG[3], blue = RESET_BG[4]},
-        size = {width = 30, height = 12}, texture = {fit = false}, draggable = false,
-    })
-    self.reset_txt = new_text(cfg, 0.8)
-    self.reset_txt:text('Reset')
-    table.insert(self.elements, self.reset_bg)
-    table.insert(self.elements, self.reset_txt)
-    self.reset_hover, self.reset_pressed = false, false
+    -- Report and Reset buttons on the footer row, right-aligned under the Total / Pct / DPS columns
+    self.fbtn, self.fbtn_pressed = {}, nil
+    for _, def in ipairs(FOOTER_BUTTONS) do
+        local b = {def = def, hover = false}
+        b.bg = images.new({
+            pos = {x = 0, y = 0}, visible = false,
+            color = {alpha = def.bg[1], red = def.bg[2], green = def.bg[3], blue = def.bg[4]},
+            size = {width = 30, height = 12}, texture = {fit = false}, draggable = false,
+        })
+        b.txt = new_text(cfg, 0.8)
+        b.txt:text(def.label)
+        table.insert(self.elements, b.bg)
+        table.insert(self.elements, b.txt)
+        self.fbtn[def.id] = b
+    end
     self.last_draw = -1e9
 end
 
@@ -609,20 +619,25 @@ function Scoreboard:draw(header, lines, footer)
         self.footer:hide()
     end
 
-    -- Reset button: only when there's something to clear
-    if self.reset_bg then
-        if #lines > 0 then
-            local bfs = fs * 0.8
-            local tw = text_width(self.reset_txt, 'Reset', bfs)
-            local bw, bh = tw + 10, math.floor(fs * 1.45 + 0.5)
-            local bx, by = right.dps - bw, ry + 2
-            local c = self.reset_hover and RESET_BG_HOV or RESET_BG
-            self.reset_bg:color(c[2], c[3], c[4]); self.reset_bg:alpha(c[1])
-            self.reset_bg:size(bw, bh); self.reset_bg:pos(bx, by); self.reset_bg:show()
-            self.reset_txt:pos(bx + 5, by + math.floor((bh - bfs * 1.5) / 2 + 0.5)); self.reset_txt:show()
-            self.reset_rect = {x = bx, y = by, w = bw, h = bh}
-        else
-            self.reset_bg:hide(); self.reset_txt:hide(); self.reset_rect = nil
+    -- Footer buttons (Report, Reset): only when there's something to report or clear
+    if self.fbtn then
+        local edge = right.dps
+        for _, def in ipairs(FOOTER_BUTTONS) do
+            local b = self.fbtn[def.id]
+            if #lines > 0 then
+                local bfs = fs * 0.8
+                local tw = text_width(b.txt, def.label, bfs)
+                local bw, bh = tw + 10, math.floor(fs * 1.45 + 0.5)
+                local bx, by = edge - bw, ry + 2
+                local c = b.hover and def.hover or def.bg
+                b.bg:color(c[2], c[3], c[4]); b.bg:alpha(c[1])
+                b.bg:size(bw, bh); b.bg:pos(bx, by); b.bg:show()
+                b.txt:pos(bx + 5, by + math.floor((bh - bfs * 1.5) / 2 + 0.5)); b.txt:show()
+                b.rect = {x = bx, y = by, w = bw, h = bh}
+                edge = bx - 4
+            else
+                b.bg:hide(); b.txt:hide(); b.rect = nil
+            end
         end
     end
 
@@ -641,22 +656,135 @@ function Scoreboard:draw(header, lines, footer)
     self.shown = true
 end
 
--- Reset button clicks (outside setup mode). Returns true when the click was on the button.
-function Scoreboard:handleClick(type, x, y)
-    local r = self.shown and self.reset_rect
-    local inside = r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h or false
+-- Report: the damage summary to party chat (at most once every few seconds)
+function Scoreboard:reportToParty()
+    local t = now()
+    if self.last_report and t - self.last_report < REPORT_COOLDOWN then return end
+    self.last_report = t
+    self:reportSummary('p')
+end
+
+function Scoreboard:footerButtonAt(x, y)
+    if not (self.shown and self.fbtn) then return nil end
+    for id, b in pairs(self.fbtn) do
+        local r = b.rect
+        if r and x >= r.x and x <= r.x + r.w and y >= r.y and y <= r.y + r.h then return id end
+    end
+    return nil
+end
+
+-- Mouse for the footer buttons and the SB button (outside setup mode).
+-- Returns true when the event was used.
+function Scoreboard:handleClick(type, x, y, delta)
+    if self:buttonMouse(type, x, y, delta) then return true end
+    local id = self:footerButtonAt(x, y)
     if type == 0 then
-        if inside ~= self.reset_hover then self.reset_hover = inside; self.last_draw = -1e9 end
+        for bid, b in pairs(self.fbtn or {}) do
+            local over = (bid == id)
+            if over ~= b.hover then b.hover = over; self.last_draw = -1e9 end
+        end
         return false
     elseif type == 1 then
-        self.reset_pressed = inside
-        return inside
-    elseif type == 2 and self.reset_pressed then
-        self.reset_pressed = false
-        if inside then self:resetNow() end
+        self.fbtn_pressed = id
+        return id ~= nil
+    elseif type == 2 and self.fbtn_pressed then
+        local pressed = self.fbtn_pressed
+        self.fbtn_pressed = nil
+        if id == pressed then
+            if id == 'reset' then self:resetNow() elseif id == 'report' then self:reportToParty() end
+        end
         return true
     end
     return false
+end
+
+--------------------------------------------------------------------------------------------------
+-- The "SB" button: shown while the meter is hidden (by //eb sb hide or idle auto-hide).
+-- Same shape, size, colors and font as the Hub and EB2 buttons. Drag to move; click to show the meter.
+--------------------------------------------------------------------------------------------------
+local ui = require('linkui')
+local UIC = ui.palette()
+local SBW, SBH = 40, 20
+
+-- Starting spot: right of the EB2 button (bottom-left, above the compass): Hub, EB2, SB in a row.
+function Scoreboard.defaultButtonPos()
+    local ws = windower.get_windower_settings and windower.get_windower_settings() or {}
+    return {x = 198, y = math.max(100, (ws.ui_y_res or 1080) - 340)}
+end
+
+function Scoreboard:buttonPos()
+    local c = self.cfg
+    if not c.button or not c.button.x then c.button = Scoreboard.defaultButtonPos() end
+    return c.button
+end
+
+function Scoreboard:ensureButton()
+    if self.sb_button then return self.sb_button end
+    local press
+    local win
+    win = ui.window{
+        pos = function() return self:buttonPos() end,
+        width = SBW, height = SBH,
+        font = function() return 'Consolas', 10 end,
+        title_h = SBH,
+        render = function()
+            local b = win:get('b')
+            if b then win:set_color(b, self.sb_button_hover and UIC.hover or UIC.bar) end
+        end,
+        on_moved = function()
+            local p = self:buttonPos()
+            if press and math.abs(p.x - press.x) < 3 and math.abs(p.y - press.y) < 3 then
+                p.x, p.y = press.x, press.y   -- a click, not a drag
+                win:place()
+                self:showFromButton()
+            elseif settings then
+                settings:save()
+            end
+        end,
+    }
+    self.sb_press = function(v) press = v end
+    self.sb_button = win
+    return win
+end
+
+-- Show or hide the SB button to match the meter.
+function Scoreboard:syncButton(want)
+    want = want and self.cfg and self.cfg.show_button ~= false
+    local win = self.sb_button
+    if want then
+        win = self:ensureButton()
+        if not win:is_open() then
+            win:clear()
+            win:add('b', 0, 0, SBW, SBH, {color = UIC.bar, text = ui.GOLD .. 'SB', text_dy = 2})
+            win:open()
+        end
+    elseif win and win:is_open() then
+        win:close()
+        self.sb_button_hover = false
+    end
+end
+
+function Scoreboard:showFromButton()
+    local c = self.cfg
+    if c.hidden then c.hidden = false; if settings then settings:save() end end
+    self.last_activity = now()
+    self.last_draw = -1e9
+    self:syncButton(false)
+end
+
+function Scoreboard:buttonMouse(kind, x, y, delta)
+    local win = self.sb_button
+    if not (win and win:is_open()) then return false end
+    if kind == 1 and self.sb_press then local p = self:buttonPos(); self.sb_press({x = p.x, y = p.y}) end
+    if kind == 0 then
+        local over = win:inside(x, y) or false
+        if over ~= (self.sb_button_hover or false) then
+            self.sb_button_hover = over
+            local b = win:get('b')
+            if b then win:set_color(b, over and UIC.hover or UIC.bar) end
+        end
+    end
+    return win:mouse(kind, x, y, delta) == true
 end
 
 function Scoreboard:filterString()
@@ -729,6 +857,7 @@ function Scoreboard:update(setup_mode)
 
     if not self.cfg.show then
         if self.shown then self:hide() end
+        self:syncButton(false)
         return
     end
 
@@ -740,11 +869,14 @@ function Scoreboard:update(setup_mode)
     end
 
     local info = windower.ffxi.get_info()
-    if not setup_mode and (self.cfg.hidden or not info or not info.logged_in or self:isIdle()
-                           or (EnemyBar and EnemyBar.state and EnemyBar.state.in_cs)) then
+    local away = not info or not info.logged_in or (EnemyBar and EnemyBar.state and EnemyBar.state.in_cs)
+    if not setup_mode and (self.cfg.hidden or away or self:isIdle()) then
         if self.shown then self:hide() end
+        -- hidden on purpose (or idle): offer the SB button to bring it back
+        self:syncButton(not away and (self.cfg.hidden or self:isIdle()))
         return
     end
+    self:syncButton(false)
 
     if setup_mode ~= self.was_setup or not self.shown or t - self.last_draw >= REDRAW_INTERVAL then
         self.was_setup, self.last_draw = setup_mode, t
@@ -926,6 +1058,7 @@ local HELP = {
     '  box [off|10|25|50|75|100]     Dark box behind the meter (box alone steps through)',
     '  box autohide        Hide the box while there is no data',
     '  autohide [on|off|<1-10>]      Hide the meter after that many minutes with no new damage (default on, 2)',
+    '  button [on|off|reset]         The SB button that brings a hidden meter back (drag to move it anywhere)',
     '  players <n> / width <n> / size <n>  Rows shown, bar width, font size',
     '  pets combine|owner|separate   One "Pets" row, credit the owner, or a row per pet',
     '  compactsc / fellow / allidps / resetfilters / oneperline [on|off]',
@@ -953,6 +1086,18 @@ function Scoreboard:handleCommand(args)
         if cmd == 'visible' then cfg.hidden = not cfg.hidden else cfg.hidden = (cmd == 'hide') end
         self.last_activity = now()   -- showing it counts as activity, so it doesn't vanish straight away
         save_and(cfg.hidden and 'Display hidden; still parsing.' or 'Display shown.')
+    elseif cmd == 'button' then
+        local v = (args[2] or ''):lower()
+        if v == 'reset' then
+            cfg.button = Scoreboard.defaultButtonPos()
+            if self.sb_button and self.sb_button:is_open() then self.sb_button:place() end
+            save_and('SB button moved back to its starting spot (right of the EB2 button).')
+        else
+            cfg.show_button = (v == 'on') or (v ~= 'off' and cfg.show_button == false)
+            if not cfg.show_button then self:syncButton(false) end
+            save_and('SB button ' .. (cfg.show_button and 'on: shows while the meter is hidden; click it to bring the meter back.'
+                or 'off. //eb sb show brings the meter back.'))
+        end
     elseif cmd == 'autohide' or cmd == 'idle' then
         local v = args[2] and args[2]:lower()
         local n = tonumber(v)

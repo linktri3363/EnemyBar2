@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.10.1'
+_addon.version = '2.11.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -1374,7 +1374,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
     -- Outside setup mode, a click on the gil coin/number hides or shows the amount (for streaming).
     if not EnemyBar.state.setup and Gil and Gil:handleClick(type, x, y) then return true end
     -- ...and the Scoreboard's Reset button clears the meter.
-    if not EnemyBar.state.setup and Scoreboard and Scoreboard:handleClick(type, x, y) then return true end
+    if not EnemyBar.state.setup and Scoreboard and Scoreboard:handleClick(type, x, y, delta) then return true end
 
     if type == 0 then -- Mouse move
         if dragged then
