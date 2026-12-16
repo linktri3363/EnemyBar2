@@ -362,6 +362,7 @@ placeholder, and clicking it brings the amount back. This is remembered across r
 //eb gil sep <comma|period|space|none|character>   Thousands separator (default comma)
 //eb gil hidekey [on/off]    Scroll Lock hides and shows it, as in giltracker (on by default)
 //eb gil size <n>            Font size; 0 (the default) matches the Points line (XP/merits/muffins)
+//eb gil nudge <px>          Fine-tune the amount against the coin: + lower, - higher (0 = centred)
 //eb gil reset               Put it back in the bottom-right corner
 ```
 

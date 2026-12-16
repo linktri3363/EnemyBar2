@@ -29,7 +29,7 @@ local SCROLL_LOCK = 70
 
 -- pos -9999 = place it at first load (bottom-right of the screen, like giltracker's default)
 local DEFAULT_CFG = {pos = {x = -9999, y = -9999}, font = 'Grammara', font_size = 0, show = true,
-                     separator = 'comma', hide_key = true, masked = false}
+                     separator = 'comma', hide_key = true, masked = false, text_dy = 0}
 
 local STROKE = {width = 2, alpha = 180, red = 50, green = 50, blue = 50}
 local C_VALUE = '\\cs(255,252,240)'
@@ -133,13 +133,19 @@ function Gil:measure()
     return math.floor(#plain * self.size * 0.62 + 0.5), false, math.floor(self.size * 1.9 + 0.5)
 end
 
+-- The digits' middle sits above the middle of the text's box: the box also holds room below the
+-- line (for letters like g and y). Measured in-game: the digits' centre is about 15% of the box
+-- height above the box's centre, so the text goes that much lower to put the digits on the coin's axis.
+local DIGIT_DROP = 0.15
+
 -- (x, y) is the coin's top-left. The amount is right-aligned to the coin's left, so the coin stays
--- put while the amount grows leftward as digits are added, and centred on the coin vertically.
+-- put while the amount grows leftward as digits are added, and its digits are centred on the coin.
 function Gil:place()
     local w, _, h = self:measure()
     self.text_w = w
     self.icon:pos(self.x, self.y)
-    self.text:pos(self.x - ICON_GAP - w, self.y + math.floor((self:iconSize() - h) / 2 + 0.5))
+    local dy = math.floor((self:iconSize() - h) / 2 + h * DIGIT_DROP + 0.5) + (tonumber(self.cfg and self.cfg.text_dy) or 0)
+    self.text:pos(self.x - ICON_GAP - w, self.y + dy)
 end
 
 -- One-time move for positions saved when the coin was on the left (v2.7.0): put the coin where the
@@ -282,6 +288,12 @@ function Gil:handleCommand(args)
         settings:save()
         self:initialize(self.cfg)
         say('Font size: ' .. (self.cfg.font_size == 0 and ('match the Points line (' .. self.size .. ')') or self.cfg.font_size))
+    elseif cmd == 'nudge' then
+        local n = tonumber(args[2])
+        if n then
+            self.cfg.text_dy = math.floor(n); settings:save(); self:place()
+        end
+        say('Text nudge: ' .. (self.cfg.text_dy or 0) .. ' px (positive = lower, negative = higher; 0 = centred on the coin)')
     elseif cmd == 'reset' or cmd == 'pos' then
         self.cfg.coin_right = true
         self:move(default_pos().x, default_pos().y)
@@ -295,6 +307,7 @@ function Gil:handleCommand(args)
             '  sep <comma|period|space|none|char>   Thousands separator',
             '  hidekey [on/off]    Scroll Lock hides/shows it (on by default)',
             '  size <n>            Font size (0 = match the Points line)',
+            '  nudge <px>          Fine-tune the amount up (-) or down (+) against the coin (0 = centred)',
             '  reset               Put it back in the bottom-right corner',
             '  Move it with //eb setup like the other bars.',
         }) do windower.add_to_chat(207, l) end

@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.15.1'
+_addon.version = '2.15.2'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -1587,6 +1587,7 @@ local defaults = {
         font='Grammara', font_size=0,   -- 0 = match the Points line's font size
         show=true, separator='comma',   -- comma, period, space, none, or any character
         hide_key=true,                  -- Scroll Lock hides/shows it (as in giltracker)
+        text_dy=0,                      -- //eb gil nudge: px down (+) / up (-) from centred on the coin
         masked=false,                   -- amount hidden, coin only (click the coin to toggle)
         coin_right=false                -- set once older (coin-on-the-left) positions are converted
     },
