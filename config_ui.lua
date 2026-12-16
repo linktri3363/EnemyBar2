@@ -250,7 +250,7 @@ local TABS = {
         {t = 'bool', k = 'mog_alert', label = 'Moglophone ready alert', help = 'A chat note when your next moglophone can be picked up.'},
         {t = 'choice', k = 'layout', label = 'Panel layout', opts = {'stacked', 'line'}, help = 'stacked: heading, segments and moglophones on 3 lines. line: all on one line.'},
         {t = 'choice', k = 'res_layout', label = 'Target layout', opts = {'rows', 'list'}, help = 'rows: the target and its numbers on one line, elements on the next. list: one item per line.'},
-        {t = 'bool', k = 'res_attach', label = 'Target under panel', help = 'On: the target part sits under the panel. Off: its own box you move separately in setup mode.'},
+        {t = 'bool', k = 'res_attach', label = 'Target stuck to panel', help = 'Off (default): the target part is its own box; drag it anywhere in //eb setup. On: it sits under the panel and moves with it.'},
         {t = 'bool', k = 'show_run', label = 'Show this run', help = 'Segments earned since you entered Odyssey.'},
         {t = 'bool', k = 'show_best', label = 'Show best run', help = 'Your best run so far.'},
         {t = 'bool', k = 'show_elements', label = 'Weak / strong elements', help = "Your target's weak and strong elements."},

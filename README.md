@@ -482,7 +482,7 @@ It's passive: it reads what the game already sends. Segments update as you earn 
 //eb ody style classic         - The 3-line panel with the target under it
 //eb ody layout stacked|line   - The panel on 3 lines or 1
 //eb ody target rows|list      - The target part: 2 lines, or one item per line
-//eb ody target attach|detach  - Target part under the panel, or its own box (move it with //eb setup)
+//eb ody target detach|attach  - Target part in its own box (default; move it with //eb setup), or stuck under the panel
 //eb ody run|best|elements [on|off] - Show this run / best run / weak & strong elements
 ```
 

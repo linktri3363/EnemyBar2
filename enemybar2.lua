@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.15.0'
+_addon.version = '2.15.1'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -1623,7 +1623,7 @@ local defaults = {
         pos={x=150,y=320},
         font='Grammara', font_size=0,   -- 0 = match the Points line's font size
         show=true, show_rabao=true, show_anywhere=false, show_res=true, mog_alert=true,
-        layout='stacked', res_layout='rows', res_attach=true, res_pos={x=150,y=400},
+        layout='stacked', res_layout='rows', res_attach=false, res_pos={x=150,y=400},   -- (ody_v: set once by odyssey.lua, not a default)
         show_run=true, show_best=true, show_elements=true,
         seg_msg=7249, seg_total=0, seg_record=0, run=0, run_start=0
     }

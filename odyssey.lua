@@ -51,7 +51,7 @@ local PHYS = {{'slashing', 'Slash'}, {'piercing', 'Pierce'}, {'blunt', 'Blunt'}}
 local DEFAULT_CFG = {
     pos = {x = 150, y = 320}, font = 'Grammara', font_size = 0,
     show = true, show_rabao = true, show_anywhere = false, show_res = true, mog_alert = true,
-    layout = 'stacked', res_layout = 'rows', res_attach = true, res_pos = {x = 150, y = 400},
+    layout = 'stacked', res_layout = 'rows', res_attach = false, res_pos = {x = 150, y = 400},
     show_run = true, show_best = true, show_elements = true,
     seg_msg = SEG_MSG_DEFAULT, seg_total = 0, seg_record = 0, run = 0, run_start = 0,
 }
@@ -304,7 +304,7 @@ end
 -- Display
 --   layout 'stacked': three lines (heading / segments / moglophones)    'line': all on one line
 --   res_layout 'rows': target + numbers on one line, elements on another 'list': one thing per line
---   res_attach: the target part sits under the panel, or (off) in its own box you move separately
+--   res_attach: off (default) = the target part is its own box you move separately; on = under the panel
 -- ---------------------------------------------------------------------------
 local function seg(label, value) return C_LABEL .. label .. C_END .. ' ' .. value end
 
@@ -425,6 +425,11 @@ function Odyssey:initialize(cfg)
     self.cfg = cfg
     for k, v in pairs(DEFAULT_CFG) do
         if cfg[k] == nil then cfg[k] = type(v) == 'table' and {x = v.x, y = v.y} or v end
+    end
+    -- v2: the target part is its own movable box by default (it used to sit under the panel)
+    if (cfg.ody_v or 1) < 2 then
+        cfg.res_attach, cfg.ody_v = false, 2
+        save()
     end
     self.x, self.y = cfg.pos.x or 0, cfg.pos.y or 0
     OdysseyTarget.x, OdysseyTarget.y = cfg.res_pos.x or 0, cfg.res_pos.y or 0
