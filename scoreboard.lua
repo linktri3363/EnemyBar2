@@ -798,6 +798,7 @@ function Scoreboard:syncButton(want, meter_up)
             win:clear()
             win:add('b', 0, 0, SBW, SBH, {color = self.sb_button_hover and UIC.hover or UIC.bar, text = label, text_dy = 2})
             if not win:is_open() then win:open() end
+            win:apply_visibility()   -- LinkUI creates widgets hidden; this draws them
             self.sb_label = label
         end
     elseif win and win:is_open() then
