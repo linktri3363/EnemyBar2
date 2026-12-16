@@ -29,7 +29,7 @@ Quick start:
 local texts = require('texts')
 local images = require('images')
 
-local ui = {VERSION = '1.3.0'}
+local ui = {VERSION = '1.4.0'}
 
 -- The small launcher buttons (Hub, EB2, SB, Trust, DI...) all use this size
 ui.BUTTON_W, ui.BUTTON_H = 46, 20
@@ -573,6 +573,113 @@ function ui.dock.snap(name, x, y, w, h, list)
 	end
 	if best then return best[1], best[2] end
 	return x, y
+end
+
+--------------------------------------------------------------------------------------------------
+-- One-Touch Button: a ready-made launcher button (the same look as Hub, EB2, SB, Trust and DI).
+-- Click to run on_click, drag to move it, drop it near another one-touch button to snap to it.
+--
+--   local otb = ui.launcher{
+--       name = 'Forge', label = 'Forge',               -- dock name and the gold text on it
+--       default_x = 510,                                -- starting spot in the row (y: above the compass)
+--       pos = function() return settings.ui.button end, -- a table with x, y (or nil: start at default_x)
+--       set_pos = function(p) settings.ui.button = p end,
+--       enabled = function() return settings.ui.show_button ~= false end,
+--       on_click = function() UI.toggle() end,
+--       save = function() settings:save() end,
+--   }
+--   otb:refresh()                       -- on load/login and after the setting changes (shown only in game)
+--   if otb:mouse(kind, x, y, delta) then return true end   -- first thing in your mouse event
+--   otb:reset()                         -- back to its starting spot
+-- It hides itself on logout and leaves the dock on unload.
+--------------------------------------------------------------------------------------------------
+function ui.default_button_pos(x)
+	local ws = windower and windower.get_windower_settings and windower.get_windower_settings() or {}
+	return {x = x or 360, y = math.max(100, (ws.ui_y_res or 1080) - 340)}
+end
+
+function ui.launcher(o)
+	local L = {o = o, hover = false}
+	local BW, BH = ui.BUTTON_W, ui.BUTTON_H
+	local press
+	local function pos()
+		local p = o.pos and o.pos()
+		if type(p) ~= 'table' or not tonumber(p.x) or p.x < -5000 then
+			p = ui.default_button_pos(o.default_x)
+			if o.set_pos then o.set_pos(p) end
+		end
+		return p
+	end
+	local function save() if o.save then o.save() end end
+	local win
+	win = ui.window{
+		pos = pos, width = BW, height = BH, title_h = BH,
+		font = function() return 'Consolas', 10 end,
+		on_moved = function()
+			local p = pos()
+			if press and math.abs(p.x - press.x) < 3 and math.abs(p.y - press.y) < 3 then
+				p.x, p.y = press.x, press.y   -- a click, not a drag
+				win:place()
+				if o.on_click then o.on_click() end
+			else
+				p.x, p.y = ui.dock.snap(o.name, p.x, p.y, BW, BH)
+				win:place()
+				ui.dock.set(o.name, p.x, p.y, BW, BH)
+				save()
+			end
+		end,
+	}
+	L.win = win
+
+	function L:show()
+		if win:is_open() then return end
+		win:clear()
+		win:add('b', 0, 0, BW, BH, {color = self.hover and ui.C.hover or ui.C.bar, text = ui.GOLD .. (o.label or o.name), center = true})
+		win:open()
+		win:apply_visibility()
+		local p = pos()
+		ui.dock.set(o.name, p.x, p.y, BW, BH)
+	end
+
+	function L:hide()
+		if win:is_open() then win:close() end
+		self.hover = false
+		ui.dock.set(o.name)
+	end
+
+	function L:refresh()
+		local info = windower and windower.ffxi and windower.ffxi.get_info and windower.ffxi.get_info()
+		if (not o.enabled or o.enabled() ~= false) and info and info.logged_in then self:show() else self:hide() end
+	end
+
+	function L:is_shown() return win:is_open() end
+
+	function L:reset()
+		local p, d = pos(), ui.default_button_pos(o.default_x)
+		p.x, p.y = d.x, d.y
+		if win:is_open() then win:place(); ui.dock.set(o.name, p.x, p.y, BW, BH) end
+		save()
+	end
+
+	function L:mouse(kind, x, y, delta)
+		if not win:is_open() then return false end
+		if kind == 1 then local p = pos(); press = {x = p.x, y = p.y} end
+		if kind == 0 then
+			local over = win:inside(x, y) or false
+			if over ~= self.hover then
+				self.hover = over
+				local b = win:get('b')
+				if b then win:set_color(b, over and ui.C.hover or ui.C.bar) end
+			end
+		end
+		return win:mouse(kind, x, y, delta) == true
+	end
+
+	if windower and windower.register_event then
+		windower.register_event('logout', function() L:hide() end)
+		windower.register_event('unload', function() ui.dock.set(o.name) end)
+	end
+	return L
 end
 
 return ui
