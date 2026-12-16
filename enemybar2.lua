@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.14.0'
+_addon.version = '2.15.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -1438,7 +1438,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
         
         -- Modules first: the debuff icons sit on top of the target bar, so they
         -- must win the click (they only slide sideways along the bar)
-        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, Odyssey, TargetInfo, Pdif, Pet, Points, Gil, Scoreboard}) do
+        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, OdysseyTarget, Odyssey, TargetInfo, Pdif, Pet, Points, Gil, Scoreboard}) do
             if module:hover(x, y) then
                 dragged = {module = module, x = x, y = y}
                 return true
@@ -1478,6 +1478,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
             settings.aggro_bar.pos = {x=EnemyBar.bars.aggro[1].x, y=EnemyBar.bars.aggro[1].y}
             settings.limbus_bar.pos = {x=Limbus.x, y=Limbus.y}
             settings.odyssey_bar.pos = {x=Odyssey.x, y=Odyssey.y}
+            settings.odyssey_bar.res_pos = {x=OdysseyTarget.x, y=OdysseyTarget.y}
             settings.targetinfo_bar.pos = {x=TargetInfo.x, y=TargetInfo.y}
             settings.pdif_bar.pos = {x=Pdif.x, y=Pdif.y}
             settings.pet_bar.pos = {x=Pet.x, y=Pet.y}
@@ -1622,6 +1623,8 @@ local defaults = {
         pos={x=150,y=320},
         font='Grammara', font_size=0,   -- 0 = match the Points line's font size
         show=true, show_rabao=true, show_anywhere=false, show_res=true, mog_alert=true,
+        layout='stacked', res_layout='rows', res_attach=true, res_pos={x=150,y=400},
+        show_run=true, show_best=true, show_elements=true,
         seg_msg=7249, seg_total=0, seg_record=0, run=0, run_start=0
     }
 }

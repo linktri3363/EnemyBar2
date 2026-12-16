@@ -465,7 +465,7 @@ Shows in Rabao and inside Odyssey (turn either off in `//eb config`, Odyssey tab
 
 - **Segments** you hold, earned **this run** (colored red to purple as it grows past 2,500 / 5,000 / 7,500 / 12,000 / 14,000), and your **best run**.
 - **Moglophone**: Held, Ready, or how long until you can pick up the next one, with a chat note when it's ready.
-- **Moglophone IIs** and **Moogle Amplifiers** out of 3 (amplifiers counted across every bag), and in Sheol Gaol whether you're **Amplified**.
+- **Moglophone IIs** out of 3 and how many **Moogle Amplifiers** you hold (counted across every bag), and in Sheol Gaol whether you're **Amplified**.
 - Inside Sheol A/B/C: your target's **slashing / piercing / blunt** resistances (best in green, worst in red) and its **weak and strong elements**.
 
 It's passive: it reads what the game already sends. Segments update as you earn them, and whenever you open the Currencies menu. The moglophone timer is shared with **SeggsyTime** (the Odyssey automation addon), so either addon keeps the other up to date.
@@ -478,7 +478,15 @@ It's passive: it reads what the game already sends. Segments update as you earn 
 //eb ody alert [on|off]        - Chat note when your next moglophone is ready
 //eb ody mog [hours]           - Time to your next moglophone (or set it by hand)
 //eb ody best reset            - Clear your best run
+//eb ody style compact         - One status line + the target as a list in its own box
+//eb ody style classic         - The 3-line panel with the target under it
+//eb ody layout stacked|line   - The panel on 3 lines or 1
+//eb ody target rows|list      - The target part: 2 lines, or one item per line
+//eb ody target attach|detach  - Target part under the panel, or its own box (move it with //eb setup)
+//eb ody run|best|elements [on|off] - Show this run / best run / weak & strong elements
 ```
+
+Every option is also in `//eb config` → Odyssey.
 
 Resistance data from SheolHelper by Marian Arlt (BSD 3-Clause, `licenses/SheolHelper-LICENSE.txt`), with additions. Odyssey facts (segment message, key item numbers) as established by OdyPro. No OdyPro code is used. If you use OdyPro for its display, you can unload it.
 

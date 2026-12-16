@@ -4,7 +4,7 @@
     A small panel in Rabao and inside Odyssey (Walk of Echoes):
       - Mog Segments held, earned this run (colored as it grows) and your best run
       - Moglophone: held, ready, or how long until you can pick up the next one
-      - Moglophone IIs and Moogle Amplifiers (out of 3), and whether you're Amplified in Sheol Gaol
+      - Moglophone IIs (out of 3), how many Moogle Amplifiers you hold, and whether you're Amplified in Sheol Gaol
       - Inside Sheol A/B/C: your target's slashing / piercing / blunt resistances (best in green) and
         its weak and strong elements
 
@@ -51,6 +51,8 @@ local PHYS = {{'slashing', 'Slash'}, {'piercing', 'Pierce'}, {'blunt', 'Blunt'}}
 local DEFAULT_CFG = {
     pos = {x = 150, y = 320}, font = 'Grammara', font_size = 0,
     show = true, show_rabao = true, show_anywhere = false, show_res = true, mog_alert = true,
+    layout = 'stacked', res_layout = 'rows', res_attach = true, res_pos = {x = 150, y = 400},
+    show_run = true, show_best = true, show_elements = true,
     seg_msg = SEG_MSG_DEFAULT, seg_total = 0, seg_record = 0, run = 0, run_start = 0,
 }
 
@@ -300,6 +302,9 @@ end
 
 -- ---------------------------------------------------------------------------
 -- Display
+--   layout 'stacked': three lines (heading / segments / moglophones)    'line': all on one line
+--   res_layout 'rows': target + numbers on one line, elements on another 'list': one thing per line
+--   res_attach: the target part sits under the panel, or (off) in its own box you move separately
 -- ---------------------------------------------------------------------------
 local function seg(label, value) return C_LABEL .. label .. C_END .. ' ' .. value end
 
@@ -307,11 +312,15 @@ local function fmt_left(secs)
     return ('%dh%02dm'):format(math.floor(secs / 3600), math.floor(secs % 3600 / 60))
 end
 
-local function n3(n, good)
+-- Moglophone IIs: "2/3"
+local function n3(n)
     return ((n >= 3) and C_GOOD or (n == 0 and C_BAD or C_VALUE)) .. n .. C_END .. C_DIM .. '/3' .. C_END
 end
 
+local INDENT = '    '
+
 function Odyssey:resistanceLines(target)
+    local cfg = self.cfg
     local r = target and Odyssey.resistances(target.name)
     if not r then return {} end
     local best, worst
@@ -320,13 +329,11 @@ function Odyssey:resistanceLines(target)
         if not best or v > best then best = v end
         if not worst or v < worst then worst = v end
     end
-    local parts = {}
-    for _, p in ipairs(PHYS) do
+    local function phys(p)
         local v = r.phys[p[1]]
         local col = (best ~= worst and v == best) and C_GOOD or ((best ~= worst and v == worst) and C_BAD or C_VALUE)
-        parts[#parts + 1] = C_LABEL .. p[2] .. C_END .. ' ' .. col .. ('%.2f'):format(v) .. C_END
+        return col .. ('%.2f'):format(v) .. C_END
     end
-    local lines = {C_GOLD .. target.name .. C_END .. '  ' .. table.concat(parts, '  ')}
     -- Elements: weak = above 1, strong = below 1 (sorted, top three each)
     local weak, strong = {}, {}
     for _, e in ipairs(ELEMENTS) do
@@ -335,26 +342,47 @@ function Odyssey:resistanceLines(target)
     end
     table.sort(weak, function(a, b) return a[2] > b[2] end)
     table.sort(strong, function(a, b) return a[2] < b[2] end)
-    local function names(t) local o = {}; for i = 1, math.min(3, #t) do o[i] = t[i][1] end; return table.concat(o, ' ') end
-    local s = ''
-    if #weak > 0 then s = seg('Weak', C_GOOD .. names(weak) .. C_END) end
-    if #strong > 0 then s = s .. (s ~= '' and '   ' or '') .. seg('Strong', C_BAD .. names(strong) .. C_END) end
-    if s ~= '' then lines[#lines + 1] = s end
+    local function top(t) local o = {}; for i = 1, math.min(3, #t) do o[i] = t[i][1] end; return o end
+    weak, strong = top(weak), top(strong)
+    local show_el = cfg.show_elements ~= false
+
+    local lines = {}
+    if cfg.res_layout == 'list' then
+        lines[1] = C_GOLD .. target.name .. C_END
+        for _, p in ipairs(PHYS) do lines[#lines + 1] = INDENT .. C_LABEL .. p[2] .. C_END .. '  ' .. phys(p) end
+        if show_el and #weak > 0 then
+            lines[#lines + 1] = C_LABEL .. 'Weak' .. C_END
+            for _, e in ipairs(weak) do lines[#lines + 1] = INDENT .. C_GOOD .. e .. C_END end
+        end
+        if show_el and #strong > 0 then
+            lines[#lines + 1] = C_LABEL .. 'Strong' .. C_END
+            for _, e in ipairs(strong) do lines[#lines + 1] = INDENT .. C_BAD .. e .. C_END end
+        end
+        return lines
+    end
+
+    local parts = {}
+    for _, p in ipairs(PHYS) do parts[#parts + 1] = C_LABEL .. p[2] .. C_END .. ' ' .. phys(p) end
+    lines[1] = C_GOLD .. target.name .. C_END .. '  ' .. table.concat(parts, '  ')
+    if show_el then
+        local s = ''
+        if #weak > 0 then s = seg('Weak', C_GOOD .. table.concat(weak, ' ') .. C_END) end
+        if #strong > 0 then s = s .. (s ~= '' and '   ' or '') .. seg('Strong', C_BAD .. table.concat(strong, ' ') .. C_END) end
+        if s ~= '' then lines[#lines + 1] = s end
+    end
     return lines
 end
 
--- The panel's lines for where you are ('rabao', 'odyssey' or 'elsewhere')
-function Odyssey:buildLines(where, target)
+-- The panel's lines for where you are ('rabao', 'odyssey' or 'elsewhere'), without the target part
+function Odyssey:statusLines(where)
     local cfg, c = self.cfg, self.counts
-    local out = {}
     local place = where == 'rabao' and 'Rabao' or (where == 'odyssey' and (self.sheol or 'Lobby') or '')
-    out[1] = C_GOLD .. 'Odyssey' .. C_END .. (place ~= '' and (C_DIM .. '  ' .. place .. C_END) or '')
+    local head = C_GOLD .. 'Odyssey' .. C_END .. (place ~= '' and (C_DIM .. '  ' .. place .. C_END) or '')
 
     local total = self.total or ((cfg.seg_total or 0) > 0 and cfg.seg_total or nil)
-    local s = seg('Segments', C_VALUE .. (total and commas(total) or '?') .. C_END)
-    if where == 'odyssey' then s = s .. '   ' .. seg('Run', run_color(self.run) .. '+' .. commas(self.run) .. C_END) end
-    if (cfg.seg_record or 0) > 0 then s = s .. '   ' .. seg('Best', C_VALUE .. commas(cfg.seg_record) .. C_END) end
-    out[#out + 1] = s
+    local segs = {seg('Segments', C_VALUE .. (total and commas(total) or '?') .. C_END)}
+    if where == 'odyssey' and cfg.show_run ~= false then segs[#segs + 1] = seg('Run', run_color(self.run) .. '+' .. commas(self.run) .. C_END) end
+    if cfg.show_best ~= false and (cfg.seg_record or 0) > 0 then segs[#segs + 1] = seg('Best', C_VALUE .. commas(cfg.seg_record) .. C_END) end
 
     local mog
     if c.mog then mog = C_GOOD .. 'Held' .. C_END
@@ -362,13 +390,24 @@ function Odyssey:buildLines(where, target)
         local left = self:readyAt() - os.time()
         mog = left > 0 and (C_DIM .. 'in ' .. fmt_left(left) .. C_END) or (C_GOLD .. 'Ready' .. C_END)
     end
-    local l3 = seg('Moglophone', mog) .. '   ' .. seg('II', n3(c.mog2)) .. '   ' .. seg('Amps', n3(c.amps))
+    local items = {seg('Moglophone', mog), seg('II', n3(c.mog2)), seg('Amps', (c.amps == 0 and C_BAD or C_VALUE) .. commas(c.amps) .. C_END)}
     if where == 'odyssey' and self.sheol == 'Sheol Gaol' then
-        l3 = l3 .. '   ' .. (c.amplified and (C_GOOD .. 'Amplified' .. C_END) or (C_BAD .. 'Not amplified' .. C_END))
+        items[#items + 1] = c.amplified and (C_GOOD .. 'Amplified' .. C_END) or (C_BAD .. 'Not amplified' .. C_END)
     end
-    out[#out + 1] = l3
 
-    if cfg.show_res and where == 'odyssey' then
+    if cfg.layout == 'line' then
+        local all = {head}
+        for _, s in ipairs(segs) do all[#all + 1] = s end
+        for _, s in ipairs(items) do all[#all + 1] = s end
+        return {table.concat(all, '   ')}
+    end
+    return {head, table.concat(segs, '   '), table.concat(items, '   ')}
+end
+
+-- Everything in the main box (the target part too, when it's attached)
+function Odyssey:buildLines(where, target)
+    local out = self:statusLines(where)
+    if self.cfg.res_attach ~= false and self.cfg.show_res and where == 'odyssey' then
         for _, l in ipairs(self:resistanceLines(target)) do out[#out + 1] = l end
     end
     return out
@@ -376,7 +415,8 @@ end
 
 function Odyssey:destroyDisplay()
     if self.text then self.text:destroy() end
-    self.text, self.last_text = nil, nil
+    if self.rtext then self.rtext:destroy() end
+    self.text, self.rtext, self.last_text, self.last_rtext = nil, nil, nil, nil
 end
 
 function Odyssey:initialize(cfg)
@@ -387,17 +427,22 @@ function Odyssey:initialize(cfg)
         if cfg[k] == nil then cfg[k] = type(v) == 'table' and {x = v.x, y = v.y} or v end
     end
     self.x, self.y = cfg.pos.x or 0, cfg.pos.y or 0
+    OdysseyTarget.x, OdysseyTarget.y = cfg.res_pos.x or 0, cfg.res_pos.y or 0
     local size = cfg.font_size
     if not size or size <= 0 then
         size = settings and settings.points_bar and settings.points_bar.font_size or 9
         if size <= 0 then size = settings and settings.target_bar and settings.target_bar.font_size or 10 end
     end
-    self.text = texts.new('', {
-        pos = {x = self.x, y = self.y},
-        text = {size = size, font = cfg.font, stroke = STROKE},
-        flags = {bold = true, draggable = false, italic = false},
-        bg = {visible = false},
-    })
+    local function box(x, y)
+        return texts.new('', {
+            pos = {x = x, y = y},
+            text = {size = size, font = cfg.font, stroke = STROKE},
+            flags = {bold = true, draggable = false, italic = false},
+            bg = {visible = false},
+        })
+    end
+    self.text = box(self.x, self.y)
+    self.rtext = box(OdysseyTarget.x, OdysseyTarget.y)
     if not self.loaded then
         self.loaded = true
         self.total = (cfg.seg_total or 0) > 0 and cfg.seg_total or nil
@@ -421,6 +466,11 @@ end
 
 local DEMO_TARGET = {name = 'Nostos Bat'}
 
+function Odyssey:hideAll()
+    if self.text then self.text:hide() end
+    if self.rtext then self.rtext:hide() end
+end
+
 -- Called from EB2's main update loop (~10/s)
 function Odyssey:update(setup_mode)
     if not self.text then
@@ -428,10 +478,11 @@ function Odyssey:update(setup_mode)
         self:initialize(settings and settings.odyssey_bar or DEFAULT_CFG)
     end
     if not self.text or not self.cfg then return end
+    local cfg = self.cfg
     local info = windower.ffxi.get_info()
-    if not self.cfg.show or not info or not info.logged_in or (self.zoning and not setup_mode)
+    if not cfg.show or not info or not info.logged_in or (self.zoning and not setup_mode)
         or (EnemyBar and EnemyBar.state and EnemyBar.state.in_cs) then
-        self.text:hide()
+        self:hideAll()
         return
     end
 
@@ -441,9 +492,9 @@ function Odyssey:update(setup_mode)
     local where
     if setup_mode then where = 'odyssey'
     elseif ODYSSEY[info.zone] then where = 'odyssey'
-    elseif info.zone == RABAO and self.cfg.show_rabao then where = 'rabao'
-    elseif self.cfg.show_anywhere then where = 'elsewhere' end
-    if not where then self.text:hide() return end
+    elseif info.zone == RABAO and cfg.show_rabao then where = 'rabao'
+    elseif cfg.show_anywhere then where = 'elsewhere' end
+    if not where then self:hideAll() return end
 
     local target
     if setup_mode then
@@ -462,10 +513,26 @@ function Odyssey:update(setup_mode)
     end
     self.text:pos(self.x, self.y)
     self.text:show()
+
+    -- The target part in its own box
+    local rstr = ''
+    if cfg.res_attach == false and cfg.show_res and where == 'odyssey' then
+        rstr = table.concat(self:resistanceLines(target), '\n')
+    end
+    if rstr == '' then
+        self.rtext:hide()
+    else
+        if rstr ~= self.last_rtext then
+            self.rtext:text(rstr)
+            self.last_rtext = rstr
+        end
+        self.rtext:pos(OdysseyTarget.x, OdysseyTarget.y)
+        self.rtext:show()
+    end
 end
 
 -- ---------------------------------------------------------------------------
--- Dragging (used by EB2's setup-mode mouse handler)
+-- Dragging (used by EB2's setup-mode mouse handler). The target box drags on its own.
 -- ---------------------------------------------------------------------------
 function Odyssey:hover(x, y)
     return self.text ~= nil and self.text:visible() and self.text:hover(x, y) or false
@@ -475,6 +542,19 @@ function Odyssey:move(x, y)
     self.x, self.y = x, y
     if self.cfg then self.cfg.pos = {x = x, y = y} end
     if self.text then self.text:pos(x, y) end
+end
+
+OdysseyTarget = {x = 0, y = 0}
+
+function OdysseyTarget:hover(x, y)
+    local t = Odyssey.rtext
+    return t ~= nil and t:visible() and t:hover(x, y) or false
+end
+
+function OdysseyTarget:move(x, y)
+    self.x, self.y = x, y
+    if Odyssey.cfg then Odyssey.cfg.res_pos = {x = x, y = y} end
+    if Odyssey.rtext then Odyssey.rtext:pos(x, y) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -496,6 +576,28 @@ function Odyssey:handleCommand(args)
     elseif cmd == 'anywhere' then flag('show_anywhere', 'Show everywhere')
     elseif cmd == 'res' or cmd == 'resist' or cmd == 'resistances' then flag('show_res', 'Target resistances')
     elseif cmd == 'alert' then flag('mog_alert', 'Moglophone ready alert')
+    elseif cmd == 'run' then flag('show_run', 'Show this run')
+    elseif cmd == 'best' and (args[2] or ''):lower() ~= 'reset' then flag('show_best', 'Show best run')
+    elseif cmd == 'elements' then flag('show_elements', 'Weak / strong elements')
+    elseif cmd == 'layout' then
+        local v = (args[2] or ''):lower()
+        if v ~= 'stacked' and v ~= 'line' then say('layout stacked | line') return end
+        cfg.layout = v; save(); say('Layout: ' .. v)
+    elseif cmd == 'target' or cmd == 'tgt' then
+        local v = (args[2] or ''):lower()
+        if v == 'rows' or v == 'list' then cfg.res_layout = v; save(); say('Target part: ' .. v)
+        elseif v == 'attach' or v == 'attached' then cfg.res_attach = true; save(); say('Target part: under the panel.')
+        elseif v == 'detach' or v == 'separate' then
+            cfg.res_attach = false; save(); say('Target part: its own box (move it with //eb setup).')
+        else say('target rows | list | attach | detach') end
+    elseif cmd == 'style' then
+        local v = (args[2] or ''):lower()
+        if v == 'compact' then
+            cfg.layout, cfg.res_layout, cfg.res_attach = 'line', 'list', false
+        elseif v == 'classic' or v == 'default' then
+            cfg.layout, cfg.res_layout, cfg.res_attach = 'stacked', 'rows', true
+        else say('style compact (one line + target list in its own box) | classic') return end
+        save(); say('Style: ' .. v .. '. Move the pieces with //eb setup.')
     elseif cmd == 'best' and (args[2] or ''):lower() == 'reset' then
         cfg.seg_record = 0; save(); say('Best run cleared.')
     elseif cmd == 'mog' then
@@ -519,6 +621,10 @@ function Odyssey:handleCommand(args)
             '  res [on|off] - Your target\'s resistances inside Sheol',
             '  alert [on|off] - Chat note when your next moglophone is ready',
             '  mog [hours] - Time to your next moglophone (or set it by hand)',
+            '  style compact | classic - One line + target list in its own box, or the 3-line panel',
+            '  layout stacked | line - The panel on 3 lines or 1',
+            '  target rows | list | attach | detach - The target part: 2 lines or a list; under the panel or its own box',
+            '  run / best / elements [on|off] - Show this run / best run / weak & strong elements',
             '  best reset - Clear your best run',
             '  Segments update as you earn them, or when you open the Currencies menu.',
             '  Move it with //eb setup like the other bars.',
