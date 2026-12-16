@@ -45,7 +45,7 @@ local DEFAULT_CFG = {
     fellow = true,
     alli_dps = true,
     reset_filters = true,
-    show_button = true,     -- the "SB" button that brings a hidden meter back
+    show_button = true,     -- the floating "SB" button that shows/hides the meter
     mode = 'dps',           -- what the meter shows: dps, acc, crit, ws, racc (the Mode button cycles)
     button = nil,           -- its own position (independent of the meter; starts beside the EB2 button)
     one_per_line = false,
@@ -254,8 +254,10 @@ end
 function Scoreboard:refreshAllies()
     local allies = {}
     local party = windower.ffxi.get_party() or {}
+    local count_npcs = not self.cfg or self.cfg.fellow ~= false
     for _, member in pairs(party) do
-        if type(member) == 'table' and member.mob then
+        -- Trusts are party members too; they follow the Adventuring fellow/Trusts setting
+        if type(member) == 'table' and member.mob and (count_npcs or not member.mob.is_npc) then
             allies[member.mob.id] = {name = member.mob.name, mob = member.mob}
             local pi = member.mob.pet_index
             if pi and pi > 0 then
@@ -647,8 +649,11 @@ function Scoreboard:draw(header, lines, footer)
             local b = self.fbtn[def.id]
             local label = def.id == 'mode' and self:modeInfo().short or def.label
             if b.label_str ~= label then b.txt:text(label); b.label_str = label end
-            -- the Mode button stays even with nothing to show, so you can switch back
-            if #lines > 0 or (def.id == 'mode' and self:modeInfo().id ~= 'dps') then
+            -- Mode: while there's any damage parsed (so a stat mode with no stat data can still switch
+            -- back); Report/Reset: while rows are showing. Nothing while idle/waiting.
+            local want = #lines > 0
+            if def.id == 'mode' then want = want or (self.has_damage and not self.demo) or (self.demo and #lines > 0) end
+            if want then
                 local bfs = fs * 0.8
                 local tw = text_width(b.txt, label, bfs)
                 local bw, bh = tw + 10, math.floor(fs * 1.45 + 0.5)
@@ -771,7 +776,7 @@ function Scoreboard:ensureButton()
             if press and math.abs(p.x - press.x) < 3 and math.abs(p.y - press.y) < 3 then
                 p.x, p.y = press.x, press.y   -- a click, not a drag
                 win:place()
-                self:showFromButton()
+                self:toggleFromButton()
             elseif settings then
                 settings:save()
             end
@@ -782,30 +787,38 @@ function Scoreboard:ensureButton()
     return win
 end
 
--- Show or hide the SB button to match the meter.
-function Scoreboard:syncButton(want)
+-- Open or close the SB button. `meter_up` = the meter is on screen (gold "SB"); hidden = dimmed "SB".
+function Scoreboard:syncButton(want, meter_up)
     want = want and self.cfg and self.cfg.show_button ~= false
     local win = self.sb_button
     if want then
         win = self:ensureButton()
-        if not win:is_open() then
+        local label = (meter_up and ui.GOLD or ui.DIM) .. 'SB'
+        if not win:is_open() or self.sb_label ~= label then
             win:clear()
-            win:add('b', 0, 0, SBW, SBH, {color = UIC.bar, text = ui.GOLD .. 'SB', text_dy = 2})
-            win:open()
+            win:add('b', 0, 0, SBW, SBH, {color = self.sb_button_hover and UIC.hover or UIC.bar, text = label, text_dy = 2})
+            if not win:is_open() then win:open() end
+            self.sb_label = label
         end
     elseif win and win:is_open() then
         win:close()
-        self.sb_button_hover = false
+        self.sb_button_hover, self.sb_label = false, nil
     end
 end
 
-function Scoreboard:showFromButton()
+-- SB button click: hide the meter if it's up, otherwise bring it back (also from idle).
+function Scoreboard:toggleFromButton()
     local c = self.cfg
-    if c.hidden then c.hidden = false; if settings then settings:save() end end
-    self.last_activity = now()
+    if self.shown then
+        c.hidden = true
+    else
+        c.hidden = false
+        self.last_activity = now()   -- coming back from idle counts as activity
+    end
+    if settings then settings:save() end
     self.last_draw = -1e9
-    self:syncButton(false)
 end
+Scoreboard.showFromButton = Scoreboard.toggleFromButton
 
 function Scoreboard:buttonMouse(kind, x, y, delta)
     local win = self.sb_button
@@ -859,6 +872,7 @@ function Scoreboard:render(setup_mode)
         header = 'Scoreboard   DPS: ' .. status .. '   Mobs: ' .. self:filterString()
 
         local mode = self:modeInfo()
+        self.has_damage = next(self.db) ~= nil and select(2, self:damageTable()) > 0
         if mode.stat then
             header = 'Scoreboard   ' .. mode.title .. '   Mobs: ' .. self:filterString()
             lines, footer = self:modeLines(mode)
@@ -979,13 +993,13 @@ function Scoreboard:update(setup_mode)
 
     local info = windower.ffxi.get_info()
     local away = not info or not info.logged_in or (EnemyBar and EnemyBar.state and EnemyBar.state.in_cs)
+    -- The SB button floats on its own whenever you're in game (not in setup mode or cutscenes)
     if not setup_mode and (self.cfg.hidden or away or self:isIdle()) then
         if self.shown then self:hide() end
-        -- hidden on purpose (or idle): offer the SB button to bring it back
-        self:syncButton(not away and (self.cfg.hidden or self:isIdle()))
+        self:syncButton(not away, false)
         return
     end
-    self:syncButton(false)
+    self:syncButton(not away and not setup_mode, true)
 
     if setup_mode ~= self.was_setup or not self.shown or t - self.last_draw >= REDRAW_INTERVAL then
         self.was_setup, self.last_draw = setup_mode, t
@@ -1168,7 +1182,7 @@ local HELP = {
     '  box [off|10|25|50|75|100]     Dark box behind the meter (box alone steps through)',
     '  box autohide        Hide the box while there is no data',
     '  autohide [on|off|<1-10>]      Hide the meter after that many minutes with no new damage (default on, 2)',
-    '  button [on|off|reset]         The SB button that brings a hidden meter back (drag to move it anywhere)',
+    '  button [on|off|reset]         The floating SB button: click to show/hide the meter, drag to move it',
     '  players <n> / width <n> / size <n>  Rows shown, bar width, font size',
     '  pets combine|owner|separate   One "Pets" row, credit the owner, or a row per pet',
     '  compactsc / fellow / allidps / resetfilters / oneperline [on|off]',
@@ -1211,8 +1225,8 @@ function Scoreboard:handleCommand(args)
         else
             cfg.show_button = (v == 'on') or (v ~= 'off' and cfg.show_button == false)
             if not cfg.show_button then self:syncButton(false) end
-            save_and('SB button ' .. (cfg.show_button and 'on: shows while the meter is hidden; click it to bring the meter back.'
-                or 'off. //eb sb show brings the meter back.'))
+            save_and('SB button ' .. (cfg.show_button and 'on: click it to show or hide the meter, drag it anywhere.'
+                or 'off. //eb sb show / hide still work.'))
         end
     elseif cmd == 'autohide' or cmd == 'idle' then
         local v = args[2] and args[2]:lower()
