@@ -744,17 +744,21 @@ end
 --------------------------------------------------------------------------------------------------
 local ui = require('linkui')
 local UIC = ui.palette()
-local SBW, SBH = 40, 20
+local SBW, SBH = ui.BUTTON_W, ui.BUTTON_H   -- the size every launcher button shares (LinkUI)
+local SB_DOCK = 'SB'
 
--- Starting spot: right of the EB2 button (bottom-left, above the compass): Hub, EB2, SB in a row.
+-- Starting spot: right of the EB2 button (bottom-left, above the compass). The row is
+-- Hub 110, EB2 160, SB 210, Trust 260, DI 310 (46 wide, 4 apart).
 function Scoreboard.defaultButtonPos()
     local ws = windower.get_windower_settings and windower.get_windower_settings() or {}
-    return {x = 198, y = math.max(100, (ws.ui_y_res or 1080) - 340)}
+    return {x = 210, y = math.max(100, (ws.ui_y_res or 1080) - 340)}
 end
 
 function Scoreboard:buttonPos()
     local c = self.cfg
     if not c.button or not c.button.x then c.button = Scoreboard.defaultButtonPos() end
+    -- the old default (x 198) is where the Trust and DI buttons used to start: move to the new one
+    if c.button.x == 198 and c.button.y == Scoreboard.defaultButtonPos().y then c.button = Scoreboard.defaultButtonPos() end
     return c.button
 end
 
@@ -777,8 +781,12 @@ function Scoreboard:ensureButton()
                 p.x, p.y = press.x, press.y   -- a click, not a drag
                 win:place()
                 self:toggleFromButton()
-            elseif settings then
-                settings:save()
+            else
+                -- snap flush to a nearby Hub/EB2/Trust/DI button (LinkUI's button dock)
+                p.x, p.y = ui.dock.snap(SB_DOCK, p.x, p.y, SBW, SBH)
+                win:place()
+                ui.dock.set(SB_DOCK, p.x, p.y, SBW, SBH)
+                if settings then settings:save() end
             end
         end,
     }
@@ -796,13 +804,18 @@ function Scoreboard:syncButton(want, meter_up)
         local label = (meter_up and ui.GOLD or ui.DIM) .. 'SB'
         if not win:is_open() or self.sb_label ~= label then
             win:clear()
-            win:add('b', 0, 0, SBW, SBH, {color = self.sb_button_hover and UIC.hover or UIC.bar, text = label, text_dy = 2})
-            if not win:is_open() then win:open() end
+            win:add('b', 0, 0, SBW, SBH, {color = self.sb_button_hover and UIC.hover or UIC.bar, text = label, center = true})
+            if not win:is_open() then
+                win:open()
+                local p = self:buttonPos()
+                ui.dock.set(SB_DOCK, p.x, p.y, SBW, SBH)
+            end
             win:apply_visibility()   -- LinkUI creates widgets hidden; this draws them
             self.sb_label = label
         end
     elseif win and win:is_open() then
         win:close()
+        ui.dock.set(SB_DOCK)
         self.sb_button_hover, self.sb_label = false, nil
     end
 end
@@ -1221,7 +1234,10 @@ function Scoreboard:handleCommand(args)
         local v = (args[2] or ''):lower()
         if v == 'reset' then
             cfg.button = Scoreboard.defaultButtonPos()
-            if self.sb_button and self.sb_button:is_open() then self.sb_button:place() end
+            if self.sb_button and self.sb_button:is_open() then
+                self.sb_button:place()
+                ui.dock.set(SB_DOCK, cfg.button.x, cfg.button.y, SBW, SBH)
+            end
             save_and('SB button moved back to its starting spot (right of the EB2 button).')
         else
             cfg.show_button = (v == 'on') or (v ~= 'off' and cfg.show_button == false)

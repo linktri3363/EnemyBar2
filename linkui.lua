@@ -29,7 +29,10 @@ Quick start:
 local texts = require('texts')
 local images = require('images')
 
-local ui = {VERSION = '1.2.0'}
+local ui = {VERSION = '1.3.0'}
+
+-- The small launcher buttons (Hub, EB2, SB, Trust, DI...) all use this size
+ui.BUTTON_W, ui.BUTTON_H = 46, 20
 
 --------------------------------------------------------------------------------------------------
 -- Colors: {alpha, red, green, blue}
@@ -144,10 +147,13 @@ Window.__index = Window
 
 local function value(v, ...) if type(v) == 'function' then return v(...) end return v end
 
+local windows = setmetatable({}, {__mode = 'k'})   -- every window, for re-centering labels
+
 function ui.window(o)
 	local win = setmetatable({o = o, list = {}, by_id = {}, open_ = false, hovered = nil,
 		drag = nil, pressed = false}, Window)
 	win.title_h = o.title_h or 22
+	windows[win] = true
 	return win
 end
 
@@ -182,7 +188,8 @@ function Window:add(id, x, y, w, h, opts)
 	local ox, oy = self:origin()
 	local c = opts.color or ui.C.button
 	local wdg = {id = id, x = x, y = y, w = w, h = h, color = c, on_click = opts.on_click, on_right = opts.on_right,
-		visible = opts.visible, data = opts.data, kind = opts.kind, text_dy = opts.text_dy or 3}
+		visible = opts.visible, data = opts.data, kind = opts.kind, text_dy = opts.text_dy or 3,
+		center = opts.center, text = opts.text or '', size = opts.size}
 	wdg.box = images.new({pos = {x = ox + x, y = oy + y}, size = {width = w, height = h}, draggable = false,
 		color = {alpha = self:alpha(c[1]), red = c[2], green = c[3], blue = c[4]}, texture = {fit = false}})
 	if opts.label ~= false then
@@ -221,14 +228,59 @@ end
 -- `base` normally; the hover color when the mouse is over this widget
 function Window:hover_color(wdg, base) return self.hovered == wdg.id and ui.C.hover or (base or ui.C.button) end
 
-function Window:set_text(id, s) local w = self.by_id[id]; if w and w.label then w.label:text(s) end end
+function Window:set_text(id, s)
+	local w = self.by_id[id]
+	if w and w.label then
+		w.label:text(s); w.text = s
+		if w.center then w.measured = nil; self:move(w, w.x, w.y) end
+	end
+end
+
+-- Size of a label's text in pixels. Windower only knows it once the text has been drawn, so until
+-- then it's estimated from the length (color codes don't count).
+local function label_size(win, wdg)
+	local tw, th
+	if wdg.label.extents then tw, th = wdg.label:extents() end
+	if tw and tw > 0 and th and th > 0 then return tw, th, true end
+	local _, fsize = win:font()
+	fsize = wdg.size or fsize
+	local plain = tostring(wdg.text or ''):gsub('\\cs%b()', ''):gsub('\\cr', '')
+	return #plain * fsize * 0.75, fsize * 1.6, false
+end
 
 -- Move or resize a widget (positions are relative to the window)
 function Window:move(wdg, x, y)
 	wdg.x, wdg.y = x, y
 	local ox, oy = self:origin()
 	if wdg.box then wdg.box:pos(ox + x, oy + y) end
-	if wdg.label then wdg.label:pos(ox + x + (wdg.text_only and 0 or 4), oy + y + wdg.text_dy) end
+	if wdg.label then
+		if wdg.center and not wdg.text_only then
+			-- centered both ways in the box (opts.center = true)
+			local tw, th, real = label_size(self, wdg)
+			wdg.measured = real
+			wdg.label:pos(ox + x + math.floor((wdg.w - tw) / 2 + 0.5), oy + y + math.floor((wdg.h - th) / 2 + 0.5))
+		else
+			wdg.label:pos(ox + x + (wdg.text_only and 0 or 4), oy + y + wdg.text_dy)
+		end
+	end
+end
+
+-- Centered labels placed from an estimate get re-placed once Windower has drawn them
+function Window:recenter()
+	if not self.open_ then return end
+	for _, wdg in ipairs(self.list) do
+		if wdg.center and not wdg.measured and wdg.label then self:move(wdg, wdg.x, wdg.y) end
+	end
+end
+
+local next_recenter = 0
+if windower and windower.register_event then
+	windower.register_event('prerender', function()
+		local t = os.clock()
+		if t < next_recenter then return end
+		next_recenter = t + 0.2
+		for win in pairs(windows) do win:recenter() end
+	end)
 end
 function Window:resize(wdg, w, h) wdg.w, wdg.h = w, h; if wdg.box then wdg.box:size(w, h) end end
 
@@ -447,6 +499,80 @@ function Input:key(dik, down)
 	end
 	if o.on_change then o.on_change(self.text) end
 	return true
+end
+
+
+--------------------------------------------------------------------------------------------------
+-- Button dock: the launcher buttons of different addons (Hub, EB2, SB, Trust, DI...) snap to each
+-- other's sides, tops and bottoms when you drop one near another. Addons can't see each other, so
+-- each one writes where its button is to a small shared file next to the addon folders.
+--
+--   ui.dock.set(name, x, y, w, h)     record your button (call after building or moving it)
+--   ui.dock.set(name)                 forget it (hidden, logout, unload)
+--   x, y = ui.dock.snap(name, x, y, w, h)   where to put a button just dropped at x, y
+--------------------------------------------------------------------------------------------------
+ui.dock = {SNAP = 12, GAP = 4}
+
+local function dock_file()
+	return (windower and windower.addon_path or '') .. '../linkui_buttons.txt'
+end
+
+function ui.dock.read()
+	local list = {}
+	local f = io.open(dock_file(), 'r')
+	if not f then return list end
+	for line in f:lines() do
+		local name, x, y, w, h = line:match('^(%S+)%s+(%-?%d+)%s+(%-?%d+)%s+(%d+)%s+(%d+)')
+		if name then list[#list + 1] = {name = name, x = tonumber(x), y = tonumber(y), w = tonumber(w), h = tonumber(h)} end
+	end
+	f:close()
+	return list
+end
+
+function ui.dock.set(name, x, y, w, h)
+	if not name then return end
+	local out, found = {}, false
+	for _, b in ipairs(ui.dock.read()) do
+		if b.name == name then
+			found = true
+			if x then out[#out + 1] = {name = name, x = x, y = y, w = w, h = h} end
+		else
+			out[#out + 1] = b
+		end
+	end
+	if x and not found then out[#out + 1] = {name = name, x = x, y = y, w = w, h = h} end
+	local f = io.open(dock_file(), 'w')
+	if not f then return end
+	f:write('-- LinkUI button dock: where each addon\'s button is, so they can snap together. Safe to delete.\n')
+	for _, b in ipairs(out) do
+		f:write(('%s %d %d %d %d\n'):format(b.name, math.floor(b.x + 0.5), math.floor(b.y + 0.5), b.w, b.h))
+	end
+	f:close()
+end
+
+-- The nearest snap within SNAP pixels (both ways): flush (GAP apart) beside another button with the tops lined up,
+-- or above/below it with the left edges lined up. No snap in range = where it was dropped.
+function ui.dock.snap(name, x, y, w, h, list)
+	local T, G = ui.dock.SNAP, ui.dock.GAP
+	local best, best_d
+	local function consider(nx, ny)
+		local d = math.abs(nx - x) + math.abs(ny - y)
+		if math.abs(nx - x) <= T and math.abs(ny - y) <= T and (not best_d or d < best_d) then
+			best, best_d = {nx, ny}, d
+		end
+	end
+	for _, b in ipairs(list or ui.dock.read()) do
+		if b.name ~= name then
+			-- beside it (rows): tops lined up
+			consider(b.x + b.w + G, b.y)
+			consider(b.x - w - G, b.y)
+			-- above / below it (columns): left edges lined up
+			consider(b.x, b.y + b.h + G)
+			consider(b.x, b.y - h - G)
+		end
+	end
+	if best then return best[1], best[2] end
+	return x, y
 end
 
 return ui

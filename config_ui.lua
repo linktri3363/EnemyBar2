@@ -574,7 +574,8 @@ end
 -- The "EB2" button: the same shape, size, colors and font as Hub's "Hub" button.
 -- Drag it to move it (unless locked); a click (less than 3 pixels of movement) opens the window.
 --------------------------------------------------------------------------------------------------
-local BW, BH = 40, 20
+local BW, BH = ui.BUTTON_W, ui.BUTTON_H   -- the size every launcher button shares (LinkUI)
+local DOCK_NAME = 'EB2'
 local press_pos
 local button
 button = ui.window{
@@ -593,17 +594,21 @@ button = ui.window{
             button:place()
             ConfigUI:toggle()
         else
+            -- snap flush to a nearby Hub/SB/Trust/DI button (LinkUI's button dock)
+            p.x, p.y = ui.dock.snap(DOCK_NAME, p.x, p.y, BW, BH)
+            button:place()
+            ui.dock.set(DOCK_NAME, p.x, p.y, BW, BH)
             settings:save()
         end
     end,
 }
 ConfigUI.button = button
 
--- Starting spot: just right of Hub's default button (bottom-left, above the compass), so the two
--- sit side by side.
+-- Starting spot: just right of Hub's default button (bottom-left, above the compass). The row is
+-- Hub 110, EB2 160, SB 210, Trust 260, DI 310 (46 wide, 4 apart).
 function ConfigUI.default_button_pos()
     local ws = windower.get_windower_settings and windower.get_windower_settings() or {}
-    return {x = 154, y = math.max(100, (ws.ui_y_res or 1080) - 340)}
+    return {x = 160, y = math.max(100, (ws.ui_y_res or 1080) - 340)}
 end
 
 function ConfigUI:buildButton()
@@ -611,16 +616,19 @@ function ConfigUI:buildButton()
     local c = settings and settings.config_ui
     if not c then return end
     if not c.button or not c.button.x or c.button.x < -5000 then c.button = ConfigUI.default_button_pos() end
-    if c.show_button == false then button:close(); return end
+    -- the old default (x 154, 40 wide) would now overlap Hub's wider button: move it to the new one
+    if c.button.x == 154 and c.button.y == ConfigUI.default_button_pos().y then c.button = ConfigUI.default_button_pos(); settings:save() end
+    if c.show_button == false then button:close(); ui.dock.set(DOCK_NAME); return end
     local info = windower.ffxi.get_info()
-    if not (info and info.logged_in) then button:close(); return end
-    button:add('b', 0, 0, BW, BH, {color = C.bar, text = GOLD .. 'EB2', text_dy = 2,
+    if not (info and info.logged_in) then button:close(); ui.dock.set(DOCK_NAME); return end
+    button:add('b', 0, 0, BW, BH, {color = C.bar, text = GOLD .. 'EB2', center = true,
         on_click = c.button_locked and function() ConfigUI:toggle() end or nil})
     button:open()
     button:apply_visibility()
+    ui.dock.set(DOCK_NAME, c.button.x, c.button.y, BW, BH)
 end
 
-function ConfigUI:hideButton() button:close() end
+function ConfigUI:hideButton() button:close(); ui.dock.set(DOCK_NAME) end
 
 function ConfigUI:buttonCommand(args)
     local c = cfg()

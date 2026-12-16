@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.12.2'
+_addon.version = '2.13.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -1364,6 +1364,12 @@ end)
 -- Enhanced drag and drop
 local dragged = nil
 local drag_snap_key_down = false
+
+-- Take the EB2 and SB buttons out of LinkUI's button dock so other buttons don't snap to them
+windower.register_event('unload', function()
+    local ok, ui = pcall(require, 'linkui')
+    if ok and ui.dock then ui.dock.set('EB2'); ui.dock.set('SB') end
+end)
 
 windower.register_event('mouse', function(type, x, y, delta, blocked)
     if blocked or not EnemyBar.bars then return end
