@@ -81,7 +81,8 @@ function ui.short(s, n) s = s or ''; return #s <= n and s or (s:sub(1, n - 1) ..
 function ui.pad(s, n) s = ui.short(s, n); return s .. string.rep(' ', n - #s) end
 
 -- About how many characters fit in a box this wide at this font size
-function ui.chars(width, font_size) return math.floor((width - 8) / (0.75 * font_size)) end
+-- Measured in-game: Consolas runs about 0.76 x the font size per character; 0.82 leaves a little room.
+function ui.chars(width, font_size) return math.floor((width - 8) / (0.82 * font_size)) end
 
 local CODE = '\\cs%(%d+,%d+,%d+%)'
 
