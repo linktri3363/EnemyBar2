@@ -45,6 +45,11 @@ function bars.new(bar_settings)
             prediction_x = tonumber(bar_settings.prediction_x),
             show_kill_timer = bar_settings.show_kill_timer or false,
             show_alerts = bar_settings.show_alerts or true,
+            -- Target extras (targetextras.lua): on unless turned off; facing arrows only when turned on
+            show_level = bar_settings.show_level ~= false,
+            show_job = bar_settings.show_job ~= false,
+            show_sp = bar_settings.show_sp ~= false,
+            show_facing = bar_settings.show_facing == true,
             
             -- State tracking
             last_update = 0,
@@ -177,7 +182,7 @@ function bars.createBodyImage(bar, is_background)
 end
 
 function bars.createNameText(bar)
-    return texts.new('${name|(Name)}: ${hpp|(100)}%', {
+    return texts.new('${name|(Name)}${tag|}: ${hpp|(100)}%${sp|}', {
         pos = {x=0, y=0},
         text = {
             size = bar.font_size,
@@ -216,7 +221,7 @@ function bars.createTargetNameText(bar)
 end
 
 function bars.createDistanceText(bar)
-    return texts.new('${dist|(0.0)}\'', {
+    return texts.new('${facing|}${dist|}', {
         pos = {x=0, y=0},
         text = {
             size = bar.font_size * FONT_SIZE_MULTIPLIER,
@@ -399,7 +404,7 @@ function bars.show(bar)
         if bar.name_text then bar.name_text:show() end
         
         -- Show optional elements
-        if bar.show_dist and bar.distance_text then
+        if (bar.show_dist or bar.show_facing) and bar.distance_text then
             bar.distance_text:show()
         end
     end)
@@ -491,7 +496,7 @@ function bars.update_target(bar, name, hpp, dist, target_type, death_prediction,
 
         -- Update distance display
         if bar.distance_text then
-            bar.distance_text.dist = string.format('%.1f', dist or 0)
+            bar.distance_text.dist = bar.show_dist and (string.format('%.1f', dist or 0) .. "'") or ''
         end
 
         -- Update target type indicator
@@ -507,6 +512,28 @@ function bars.update_target(bar, name, hpp, dist, target_type, death_prediction,
     if not success then
         windower.add_to_chat(123, 'Bars: Error updating target - ' .. tostring(err))
     end
+end
+
+-- Level or job after the name, SP ability countdown after the HP%, facing arrows by the distance.
+-- preview = setup mode: sample text so you can see where everything goes.
+function bars.update_extras(bar, target, preview)
+    if not bar or not bar.name_text then return end
+    local tag, sp, facing = '', '', ''
+    if TargetExtras then
+        if preview then
+            local s = TargetExtras.SAMPLE
+            tag = (bar.show_job or bar.show_level) and s.tag or ''
+            sp = bar.show_sp and s.sp or ''
+            facing = bar.show_facing and s.facing or ''
+        elseif target then
+            tag = TargetExtras.tag(target, bar.show_job, bar.show_level)
+            sp = bar.show_sp and TargetExtras.spText(target) or ''
+            facing = bar.show_facing and TargetExtras.facing(target) or ''
+        end
+    end
+    if bar.extras_tag ~= tag then bar.extras_tag = tag; bar.name_text.tag = tag end
+    if bar.extras_sp ~= sp then bar.extras_sp = sp; bar.name_text.sp = sp end
+    if bar.distance_text and bar.extras_facing ~= facing then bar.extras_facing = facing; bar.distance_text.facing = facing end
 end
 
 -- Update target type indicator

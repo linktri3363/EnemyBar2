@@ -18,6 +18,7 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
 - **Limbus Chest Tracker** - Tracks the four treasure chests in Apollyon and Temenos (formerly the LimbusHelper addon)
 - **Odyssey Panel** - Segments (this run, total, best run), moglophone timer, Moglophone IIs, amplifiers and your target's resistances, in Rabao and inside Odyssey (the display half of OdyPro)
 - **TargetInfo** - Target's ID, hex ID and movement speed (formerly the TargetInfo addon)
+- **Target extras** - SP ability countdowns (Mighty Strikes, Perfect Dodge...; ends early on Larceny), monster level (from widescan), Dynamis-Divergence / Orb BCNM / Master Trial monster jobs, and facing arrows (from Bars by Key)
 - **Debuff Icons** - Your party's debuffs on the target, as icons with timers on the target bar (formerly the Debuffing addon)
 - **Gil** - Your current gil with a coin icon, movable like the other modules (formerly giltracker)
 - **Scoreboard** - Alliance damage meter: a bar per player with total, percent and DPS, plus stats and chat reports (formerly the Scoreboard addon)
@@ -43,6 +44,7 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
    - `bars.lua` - UI rendering system
    - `limbus.lua` - Limbus chest tracker
    - `odyssey.lua`, `odyssey_resistances.lua`, `odyssey_types.lua` - Odyssey panel
+   - `targetextras.lua`, `mob_jobs.lua` - SP timers, monster level/job, facing arrows
    - `targetinfo.lua` - Target ID / hex ID / speed
    - `debuffs.lua`, `debuffs_bluemagic.lua` - Debuff tracking and icons
    - `points.lua`, `points_data.lua` - Points and muffin tracker
@@ -459,6 +461,17 @@ It works with Mote's framework, Selindrile's framework, or a lua with no framewo
 It only adds pieces on top of the weapon skill set your lua already chose, only for weapon skills, and only on
 the monster EB2 measured. Your own `//gs c` commands keep working. EB2 makes the decision, so improvements to
 EB2's math never require changes to your lua.
+
+## Target extras
+
+On the target, subtarget, focus target and aggro bars (each can be turned on or off per bar in `//eb config`, or with `//eb set <sp|job|level|facing> <target|subtarget|focustarget|aggro|all> on|off`):
+
+- **SP ability timer**: when a monster (or player) uses Mighty Strikes, Hundred Fists, Perfect Dodge, Invincible and so on, a countdown shows after its HP% until it wears off. It ends early if the monster dies, the effect wears off, or a THF steals it with Larceny. The action alert still flashes when it's used; the timer is what follows.
+- **Monster job**: Dynamis-Divergence (Volte NMs and the dual-job standard mobs), Orb BCNM, Master Trial and Sinister Reign monsters show their job after the name.
+- **Monster level**: shown after the name for monsters you've widescanned (EB2 reads the widescan results; it never scans by itself).
+- **Facing arrows** (target bar, on by default): two arrows left of the distance. The first is where the monster is from where you face (green = ahead of you). The second is where you are from where the monster faces (green = behind it, red = in front of it), for Sneak Attack, Trick Attack and staying out of front cones.
+
+SP durations, the monster job list and the facing math come from **Bars** by Key (Keylesta@Valefor), github.com/iLVL-Key/FFXI (BSD 3-Clause, `licenses/Bars-LICENSE.txt`).
 
 ## Odyssey Panel
 

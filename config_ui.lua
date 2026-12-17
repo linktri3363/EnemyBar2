@@ -70,7 +70,14 @@ local function bar_rows(extra)
         {t = 'bool', k = 'show_kill_timer', label = 'Last kill timer', help = 'Time since your last kill (for chains).'},
         {t = 'bool', k = 'show_alerts', label = 'Action alerts', help = 'Flash the move name when this monster readies a TP move or starts casting.'},
     }
+    -- This tab's own settings, then the target extras
     for _, r in ipairs(extra or {}) do rows[#rows + 1] = r end
+    for _, r in ipairs({
+        {t = 'bool', k = 'show_sp', label = 'SP ability timer', help = 'Countdown after the HP% while Mighty Strikes, Hundred Fists, Perfect Dodge... is up. Ends early on Larceny.'},
+        {t = 'bool', k = 'show_job', label = 'Monster job', help = 'Job of Dynamis-Divergence, Orb BCNM, Master Trial and Sinister Reign monsters, after the name.'},
+        {t = 'bool', k = 'show_level', label = 'Monster level', help = "Level after the name, for monsters you've widescanned."},
+        {t = 'bool', k = 'show_facing', label = 'Facing arrows', help = 'Left of the distance. 1st: is it in front of you (green). 2nd: are you behind it (green) - for Sneak/Trick Attack and avoiding front cones.'},
+    }) do rows[#rows + 1] = r end
     return rows
 end
 

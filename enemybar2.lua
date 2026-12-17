@@ -5,7 +5,7 @@ Version 2.9 - Settings window (//eb config)
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.15.2'
+_addon.version = '2.16.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -21,6 +21,7 @@ require('bars')
 require('actionTracking')
 require('limbus')
 require('odyssey')
+require('targetextras')
 require('targetinfo')
 require('pdif')
 require('petbar')
@@ -354,6 +355,7 @@ function EnemyBar:updateDemoBar(bar, show)
         else 
             bars.update_target(bar, "Aggro Target Name", 47, 6.6, 1, 5.2, 3.1) 
         end
+        bars.update_extras(bar, nil, true)
         bars.update_action(bar, {ability={name="Meteor"}, is_dangerous=true}, '')
         bars.update_enmity(bar, "Party Member", {red=102, green=255, blue=255})
         bars.update_status(bar, {})
@@ -388,6 +390,7 @@ function EnemyBar:updateLiveBar(bar, target, show, threat_data)
     local hpp = math.max(0, math.min(100, target.hpp or 0))
     
     bars.update_target(bar, target.name, hpp, dist, target_type, death_prediction, threat_score)
+    bars.update_extras(bar, target)
 
     local action = ActionTracker:getTrackedAction(target.id)
     bars.update_action(bar, action, '')
@@ -1103,6 +1106,7 @@ local SETTABLE = {
     show = 'bool', show_target = 'bool', show_target_icon = 'bool', show_action = 'bool',
     show_dist = 'bool', show_debuff = 'bool', show_prediction = 'bool',
     show_kill_timer = 'bool', show_alerts = 'bool',
+    show_level = 'bool', show_job = 'bool', show_sp = 'bool', show_facing = 'bool',
     width = 'number', font_size = 'number', x = 'number', y = 'number', prediction_x = 'number',
     font = 'string', color = 'color',
     count = 'aggro_number', stack_padding = 'aggro_number', stack_dir = 'aggro_dir',
@@ -1112,7 +1116,8 @@ local SETTING_ALIASES = {
     target = 'show_target', icon = 'show_target_icon', target_icon = 'show_target_icon',
     action = 'show_action', dist = 'show_dist', distance = 'show_dist', debuff = 'show_debuff',
     prediction = 'show_prediction', killtimer = 'show_kill_timer', kill_timer = 'show_kill_timer',
-    alerts = 'show_alerts', size = 'font_size', padding = 'stack_padding', dir = 'stack_dir',
+    alerts = 'show_alerts', size = 'font_size',
+    level = 'show_level', job = 'show_job', sp = 'show_sp', facing = 'show_facing', padding = 'stack_padding', dir = 'stack_dir',
 }
 
 function EnemyBar:showSetHelp()
@@ -1123,7 +1128,7 @@ function EnemyBar:showSetHelp()
     windower.add_to_chat(207, '  Settings: ' .. table.concat(names, ', '))
     windower.add_to_chat(207, '  On/off settings take on/off (or toggle); color takes R G B [alpha] (0-255)')
     windower.add_to_chat(207, '  Aggro only: count, stack_padding, stack_dir (up/down)')
-    windower.add_to_chat(207, '  Short names: dist, action, target, icon, debuff, prediction, killtimer, alerts, size')
+    windower.add_to_chat(207, '  Short names: dist, action, target, icon, debuff, prediction, killtimer, alerts, size, level, job, sp, facing')
 end
 
 function EnemyBar:setSetting(bar, setting, value, args)
@@ -1518,7 +1523,8 @@ local defaults = {
         font='Arial', font_size=14,
         show=true, show_target=false, show_target_icon=false,
         show_action=false, show_dist=false, show_debuff=false, 
-        show_prediction=true, show_kill_timer=false, show_alerts=true
+        show_prediction=true, show_kill_timer=false, show_alerts=true,
+        show_level=true, show_job=true, show_sp=true, show_facing=true
     },
     subtarget_bar = {
         pos={x=680,y=700}, width=300,
@@ -1526,7 +1532,8 @@ local defaults = {
         font='Arial', font_size=12,
         show=true, show_target=false, show_target_icon=false,
         show_action=false, show_dist=false, show_debuff=false, 
-        show_prediction=true, show_kill_timer=false, show_alerts=true
+        show_prediction=true, show_kill_timer=false, show_alerts=true,
+        show_level=true, show_job=true, show_sp=true, show_facing=false
     },
     focustarget_bar = {
         pos={x=680,y=670}, width=250,
@@ -1534,7 +1541,8 @@ local defaults = {
         font='Arial', font_size=12,
         show=true, show_target=false, show_target_icon=false,
         show_action=false, show_dist=false, show_debuff=false, 
-        show_prediction=true, show_kill_timer=false, show_alerts=true
+        show_prediction=true, show_kill_timer=false, show_alerts=true,
+        show_level=true, show_job=true, show_sp=true, show_facing=false
     },
     aggro_bar = {
         pos={x=350,y=550}, width=180,
@@ -1542,7 +1550,7 @@ local defaults = {
         font='Arial', font_size=9,
         show=false, show_target=false, show_target_icon=false,
         show_action=false, show_dist=false, show_debuff=false, 
-        show_prediction=true, show_kill_timer=false, show_alerts=false,
+        show_prediction=true, show_kill_timer=false, show_alerts=false, show_level=true, show_job=true, show_sp=true, show_facing=false,
         count=6, stack_dir='down', stack_padding=27
     },
     tracking = {alliance=true, pets=true, outside=false},
