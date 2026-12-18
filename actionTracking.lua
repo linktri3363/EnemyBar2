@@ -239,8 +239,9 @@ function ActionTracker:parseActionData(ai)
         elseif ai.targets and ai.targets[1] and ai.targets[1].actions and ai.targets[1].actions[1] then
             local skill_id = ai.targets[1].actions[1].param
             if skill_id then
-                local skill_data = res.monster_abilities[skill_id]
-                action_name = skill_data and (skill_data.name or skill_data.en) or "Unknown Ability"
+                -- Monster TP move, or a player weapon skill (Divergence, Trusts, humanoid NMs use those)
+                local skill_data = res.monster_abilities[skill_id] or res.weapon_skills[skill_id]
+                action_name = skill_data and (skill_data.name or skill_data.en) or "TP move"
                 alert_type = "weapon_skill"
             end
         end

@@ -975,7 +975,8 @@ local function fmt_timer(remain, expired_up, unknown)
     if unknown then return '?' end
     if expired_up then return cs(GREEN, '+'..math.floor(expired_up)) end
     local s = math.max(0, math.ceil(remain))
-    local txt = s >= 1000 and (math.ceil(s / 60)..'m') or tostring(s)
+    -- Minutes from 100s up, so a timer never gets wider than its icon (3-digit seconds ran together)
+    local txt = s >= 100 and (math.ceil(s / 60)..'m') or tostring(s)
     if s <= 10 then return cs({255,180,80}, txt) end
     return txt
 end
