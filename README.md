@@ -19,7 +19,7 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
 - **Odyssey Panel** - Segments (this run, total, best run), moglophone timer, Moglophone IIs, amplifiers and your target's resistances, in Rabao and inside Odyssey (the display half of OdyPro)
 - **TargetInfo** - Target's ID, hex ID and movement speed (formerly the TargetInfo addon)
 - **Target extras** - SP ability countdowns (Mighty Strikes, Perfect Dodge...; ends early on Larceny), monster level (from widescan), Dynamis-Divergence / Orb BCNM / Master Trial monster jobs, and facing arrows (from Bars by Key)
-- **Debuff Icons** - Your party's debuffs on the target, as icons with timers on the target bar (formerly the Debuffing addon)
+- **Debuff Icons** - Your party's debuffs on the target, as icons with timers, in their own movable spot or on the target bar (formerly the Debuffing addon)
 - **Gil** - Your current gil with a coin icon, movable like the other modules (formerly giltracker)
 - **Scoreboard** - Alliance damage meter: a bar per player with total, percent and DPS, plus stats and chat reports (formerly the Scoreboard addon)
 - **Points** - XP, merits, job points and exemplar points with per-hour rates, Dynamis timer, Abyssea lights, and a Sortie muffin (Gallimaufry) tracker (formerly PointWatch)
@@ -251,11 +251,12 @@ PointWatch's custom format strings in its settings.xml are not used. Use the tog
 //eb df timer [on/off]                - Timers under the icons
 //eb df th [on/off]                   - Treasure Hunter level next to the icons
 //eb df badges [on/off]               - Tier mark on icons (III = Dia III, F = Frazzle, D = Distract)
-//eb df th_x <pixels>|auto            - TH position on the bar (auto = follows the icon row)
+//eb df th_x <pixels>|auto            - TH position on the bar when attached (auto = follows the icon row)
 //eb df size <12-40>                  - Icon size (default 20)
 //eb df max <1-20>                    - Most icons shown (default 10)
 //eb df spacing <0-30>                - Gap between icons in pixels (default 6)
-//eb df anchor left|right             - Which end of the bar the icons start from (default left)
+//eb df detach / attach               - Icons in their own spot you drag anywhere (default), or on the target bar
+//eb df anchor left|right             - Which end the icons start from; the newest is at that end (default left)
 //eb df x <pixels>                    - Distance from that end (or drag the icons in //eb setup)
 //eb df y <pixels>                    - Nudge the icons up (-) or down (+)
 //eb df details [on/off]              - Details panel (Helix, Kaustra, elemental damage, shots)

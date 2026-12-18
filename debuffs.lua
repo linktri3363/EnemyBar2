@@ -1007,18 +1007,33 @@ function Debuffs:anchorX(bar)
     return bar.x + 1 + c.x
 end
 
+-- Attached = on the target bar (slides along it). Detached (the default) = its own spot on screen.
+local function attached() return cfg().attach == true end
+
 function Debuffs:draw(bar, entries, th_text)
     local c = cfg()
     local size, gap = c.icon_size, c.spacing
     local n = math.min(#entries, c.max_icons)
     local left_anchor = c.anchor ~= 'right'
-    local ax = self:anchorX(bar)
-    local icon_y = bar.y + BAR_HEIGHT - size + c.offset_y
+    local detached = not attached()
+    local ax, icon_y
+    if detached then
+        -- First time detached: start exactly where the row sat on the bar
+        if type(c.pos) ~= 'table' or not c.pos.x then
+            if not bar then return end
+            c.pos = {x = self:anchorX(bar), y = bar.y + BAR_HEIGHT - size + c.offset_y}
+            save_cfg()
+        end
+        ax, icon_y = c.pos.x, c.pos.y
+    else
+        ax = self:anchorX(bar)
+        icon_y = bar.y + BAR_HEIGHT - size + c.offset_y
+    end
 
     -- Windower always draws text above images, so an icon can't cover the bar's name/HP% text.
     -- If the name is long enough to reach the icons, slide the row to just past the end of the text.
     -- (The saved position is the preferred spot; it's used whenever the name is short enough.)
-    if n > 0 and bar.name_text and bar.name_text.extents then
+    if not detached and n > 0 and bar.name_text and bar.name_text.extents then
         local ok, tw = pcall(bar.name_text.extents, bar.name_text)
         local tx = bar.name_text.pos and select(1, bar.name_text:pos())
         if ok and tw and tw > 0 and tx then
@@ -1033,7 +1048,7 @@ function Debuffs:draw(bar, entries, th_text)
             end
         end
     end
-    local timer_y = bar.y + BAR_HEIGHT + 1 + c.offset_y
+    local timer_y = detached and (icon_y + size + 1) or (bar.y + BAR_HEIGHT + 1 + c.offset_y)
     local char_w = c.timer_size * 0.65
     self.x, self.y = ax, icon_y
     local far_edge = ax
@@ -1094,7 +1109,7 @@ function Debuffs:draw(bar, entries, th_text)
     if c.show_th and th_text then
         local w = #th_text * char_w
         local tx
-        if c.th_x then
+        if c.th_x and not detached then
             tx = bar.x + 1 + math.max(0, math.min(bar.width, c.th_x))
         else
             tx = left_anchor and (far_edge + 4) or (far_edge - w - 4)
@@ -1224,6 +1239,7 @@ end
 DebuffTH = { x = 0, y = 0 }
 
 function DebuffTH:hover(x, y)
+    if cfg().attach ~= true then return false end   -- detached: TH rides with the icon row
     local t = Debuffs.th
     return t ~= nil and t:visible() and t:hover(x, y) or false
 end
@@ -1242,13 +1258,22 @@ function Debuffs:hover(x, y)
     for _, img in ipairs(self.icons) do
         if img:visible() and img:hover(x, y) then return true end
     end
+    -- detached: grabbing the TH level moves the whole row too
+    if cfg().attach ~= true and self.th and self.th:visible() and self.th:hover(x, y) then return true end
     return false
 end
 
 function Debuffs:move(x, y)
+    local c = cfg()
+    if not attached() then
+        -- Detached: anywhere on screen
+        c.pos = {x = math.floor(x), y = math.floor(y)}
+        self.x, self.y = c.pos.x, c.pos.y
+        self:draw(self.bar, self.demo_entries, 'TH4')
+        return
+    end
     local bar = self.bar
     if not bar then return end
-    local c = cfg()
     local offset = (c.anchor == 'right') and (bar.x + 1 + bar.width - x) or (x - bar.x - 1)
     c.x = math.max(0, math.min(bar.width, math.floor(offset)))
     self.x = self:anchorX(bar)  -- y never changes
@@ -1286,7 +1311,12 @@ function Debuffs:update(setup_mode, bar)
     end
     DebuffDetails:update(setup_mode, tid)
 
-    if not c.show or not bar or not bar.is_visible then self:hideAll(); return end
+    if not c.show then self:hideAll(); return end
+    if attached() then
+        if not bar or not bar.is_visible then self:hideAll(); return end
+    elseif type(c.pos) ~= 'table' and not bar then
+        self:hideAll(); return       -- no spot yet: wait for the target bar to place it once
+    end
     if setup_mode then self:draw(bar, DEMO, 'TH4'); return end
     if not tid then self:hideAll(); return end
     self:draw(bar, self:entriesFor(tid), TH[tid])
@@ -1363,7 +1393,8 @@ function Debuffs:runCommand(args)
             '  th_x <pixels>|auto           - TH position on the bar (or drag it in //eb setup)',
             '  size <12-40> | max <1-20>    - icon size / most icons shown',
             '  spacing <0-30>               - gap between icons (pixels)',
-            '  anchor left|right            - which end of the bar the icons start from',
+            '  detach | attach              - icons in their own spot (default) or on the target bar',
+            '  anchor left|right            - which end the icons start from (newest at that end)',
             '  x <pixels>                   - distance from that end (or drag them in //eb setup)',
             '  y <pixels>                   - nudge the icons up (-) or down (+)',
             '  details [on|off]             - Helix/Kaustra damage, elemental damage, shots panel',
@@ -1414,6 +1445,11 @@ function Debuffs:runCommand(args)
 
     elseif cmd == 'max' then
         set_number('max_icons', commands[2], 1, 20, 'Max icons')
+
+    elseif cmd == 'attach' or cmd == 'detach' then
+        c.attach = (cmd == 'attach'); save_cfg()
+        log(c.attach and 'Icons on the target bar (drag them along it in //eb setup).'
+            or 'Icons in their own spot (drag them anywhere in //eb setup).')
 
     elseif cmd == 'anchor' then
         local a = tostring(commands[2] or ''):lower()
