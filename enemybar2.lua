@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.18.0'
+_addon.version = '2.19.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -23,6 +23,7 @@ require('actionTracking')
 require('limbus')
 require('odyssey')
 require('targetextras')
+require('casttimes')
 require('targetinfo')
 require('pdif')
 require('petbar')
@@ -832,6 +833,8 @@ function EnemyBar:handleCommand(c, ...)
             self:handleTrackingCommand(args)
         elseif c == 'colors' or c == 'color' or c == 'colours' or c == 'colour' then
             BarColors:handleCommand(args)
+        elseif c == 'cast' or c == 'casts' or c == 'casttimes' then
+            CastTimes:handleCommand(args)
         elseif c == 'pet' then
             Pet:handleCommand(args)
         elseif c == 'pw' or c == 'points' or c == 'pointwatch' or c == 'muffins' then
@@ -1047,6 +1050,7 @@ function EnemyBar:showHelp()
         '18. button [lock/unlock/reset] - Show/hide the EB2 button (opens the settings); lock or move it back',
         '19. ody/odyssey [help] - Odyssey panel in Rabao and Sheol: segments, moglophones, amps, target resistances',
         '20. colors [on/off/reset] or colors <enemy/npc/player/pet/tp/sp/magic/critical/interrupt> <R G B> - Bar and move colors',
+        '21. cast [on/off], cast learn [on/off], cast list [enemy], cast forget <enemy/all> - Cast countdown bar and learned times',
         '',
         'Modules:',
         '• Scoreboard damage meter (formerly the Scoreboard addon)',
@@ -1243,6 +1247,7 @@ local function mainUpdate()
     if not ok then
         windower.add_to_chat(123, 'EnemyBar: pDIF update error - ' .. tostring(lerr))
     end
+    pcall(CastTimes.update, CastTimes)
     ok, lerr = pcall(Pet.update, Pet, EnemyBar.state.setup)
     if not ok then
         windower.add_to_chat(123, 'EnemyBar: pet bar update error - ' .. tostring(lerr))
@@ -1638,6 +1643,7 @@ local defaults = {
     general = {
         auto_profiles=true,             -- job profiles switch on job change
         kill_timer=true, alerts=true, alert_sounds=true, alert_chat=true, alert_flash=true,
+        cast_bar=true, cast_learn=true, -- countdown bar for enemy casts (casttimes.lua)
         chain_saver=false, chain_saver_ws='NONE',
         alert_duration=10, alert_emphasize='none'
     },

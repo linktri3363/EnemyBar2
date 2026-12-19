@@ -1,6 +1,6 @@
 # EnemyBar2 (EnemyBar Enhanced)
 
-**Version 2.18.0** · Windower 4 addon for Final Fantasy XI
+**Version 2.19.0** · Windower 4 addon for Final Fantasy XI
 
 HP bars for your target, subtarget, focus target, pet and everything that's attacking your party, with warnings
 for enemy TP moves and spells, debuff timers, a damage meter and more. Every part can be moved, restyled or
@@ -32,7 +32,7 @@ EB2 includes these addons, so unload the old ones to avoid seeing everything twi
 - **Smart Aggro List** - Intelligent threat-based enemy filtering 
 - **HP Prediction System** - Death countdown timers based on damage trends
 - **Target colors** - The bar's color shows what you're looking at: enemy red-orange, NPC green, player white, pet blue ([details](#colors))
-- **Final alert** - Enemy TP moves, SP abilities and spells by name, with a flash, sounds and an SP countdown ([details](#final-alert))
+- **Final alert** - Enemy TP moves, SP abilities and spells by name, with a countdown bar that learns casting times, a flash, sounds and an SP countdown ([details](#final-alert))
 - **Pet bar** - Your pet's HP, with TP and MP under it
 - **pDIF** - Whether your melee hits are at the damage cap, with an optional GearSwap PDL swap
 - **Kill Timer** - Track time since last kill with chain saver functionality
@@ -134,7 +134,29 @@ its own alert. Players, pets and trusts never set one off.
 - **SP countdown**: when a monster uses Mighty Strikes, Perfect Dodge, Invincible and so on, the seconds left show after
   its HP% until it wears off. It ends early if the monster dies or a THF steals it with Larceny.
 
-The **Final alert** tab in `//eb config` has on/off, every color, the flash, the SP countdown, sounds, chat warnings, the
+### Countdown bar (learns casting times)
+
+While an enemy casts, a thin bar above its HP bar shrinks until the spell lands, with the seconds left after the name.
+
+- **It learns.** EB2 times every enemy spell and TP move it sees finish and remembers it per enemy (zone and name). After
+  one full cast, the countdown uses that enemy's real time, Fast Cast included. It keeps the last 5 times and uses the middle
+  one, so a single odd cast doesn't throw it off.
+- **Before it has learned a spell**, it shows an estimate marked `~`: the spell's listed cast time, adjusted for how fast that
+  enemy casts its other spells.
+- **TP moves** have no listed time, so they get a countdown only after EB2 has seen that enemy use the move once.
+- Interrupted casts and casts under Chainspell aren't counted.
+- It learns from any enemy nearby, not just your target. It only reads what the game already sends.
+
+```
+//eb cast on / off                   - Show or hide the countdown bar
+//eb cast learn on / off             - Learn new times, or keep only what it knows
+//eb cast list [enemy]               - What it has learned for your target (or a named enemy)
+//eb cast forget <enemy|all>         - Forget one enemy, or everything
+```
+
+Learned times are saved per character in `data/cast_times_<Name>.txt`.
+
+The **Final alert** tab in `//eb config` has on/off, every color, the flash, the countdown bar and learning, the SP countdown, sounds, chat warnings, the
 time limit, and **Test** buttons that show a sample on your current target. Each bar's tab can also turn its own alerts off.
 
 ## Commands
@@ -703,6 +725,7 @@ enemybar2/
 ├── bars.lua                  - Draws the bars
 ├── barcolors.lua             - Target, TP move, SP and magic colors
 ├── actionTracking.lua        - Enemy moves, final alert, threat, kill timer
+├── casttimes.lua             - Learned casting times and the countdown
 ├── targetextras.lua          - SP countdown, monster level/job, facing arrows
 ├── mob_jobs.lua              - Monster job list
 ├── targetinfo.lua            - Target ID / hex ID / speed
@@ -727,7 +750,12 @@ enemybar2/
 
 ## Version History
 
-### v2.18 (Current)
+### v2.19 (Current)
+- Countdown bar for enemy spells and TP moves, above the HP bar with the seconds left. It learns each enemy's real casting times. `//eb cast`, or the Final alert tab.
+- An alert for a cast longer than the time limit now stays until the spell should land.
+- Fixed: alerts for some enemies (those with high IDs, and humanoids using weapon skills) stayed up after the move landed.
+
+### v2.18
 - Bars are colored by target type: enemies red-orange, NPCs green, players and trusts white, pets blue. `//eb colors off` goes back to one color per bar.
 - TP moves and SP abilities are yellow and magic is purple, on the bar and in the final alert. The move name on the bar used to be repainted in the target name's color.
 - Settings window: new **Target colors** and **Final alert** tabs (colors, flash, SP countdown, sounds, chat warnings, time limit, test buttons). The alert settings moved there from General.

@@ -84,7 +84,7 @@ function bars.destroy(bar)
             'attention_arrow_image', 'target_name_text', 'distance_text',
             'target_status_image', 'prediction_text', 'threat_indicator_image',
             'kill_timer_text', 'chain_saver_indicator', 'alert_overlay',
-            'alert_text', 'critical_flash'
+            'alert_text', 'critical_flash', 'cast_track', 'cast_fill'
         }
         
         for _, element in ipairs(elements) do
@@ -139,6 +139,9 @@ function bars.initialize(bar)
         -- Alert overlays
         bar.alert_overlay = bars.createAlertOverlay(bar)
         bar.critical_flash = bars.createCriticalFlash(bar)
+        -- Cast countdown: after the overlay, so it's drawn on top of it
+        bar.cast_track = bars.createCastImage(bar, 170)
+        bar.cast_fill = bars.createCastImage(bar, 255)
     end)
     
     if not success then
@@ -331,6 +334,20 @@ function bars.createAlertOverlay(bar)
     })
 end
 
+-- Thin countdown strip just above the HP bar (casttimes.lua)
+local CAST_HEIGHT = 4
+function bars.createCastImage(bar, alpha)
+    return images.new({
+        pos = {x=0, y=0},
+        visible = false,
+        color = {alpha=alpha, red=0, green=0, blue=0},
+        size = {width=bar.width, height=CAST_HEIGHT},
+        texture = {path=windower.addon_path.. 'fg_body.png', fit=true},
+        repeatable = {x=1, y=1},
+        draggable = false
+    })
+end
+
 function bars.createCriticalFlash(bar)
     return images.new({
         pos = {x=0, y=0},
@@ -382,6 +399,8 @@ function bars.move(bar, x, y)
         if bar.alert_overlay then bar.alert_overlay:pos(x - 50, y - 19) end
         if bar.alert_text then bar.alert_text:pos(x + math.floor(bar.width/2) - 30, y + 1) end
         if bar.critical_flash then bar.critical_flash:pos(x - 10, y - 9) end
+        if bar.cast_track then bar.cast_track:pos(x + 1, y - CAST_HEIGHT - 1) end
+        if bar.cast_fill then bar.cast_fill:pos(x + 1, y - CAST_HEIGHT - 1) end
     end)
     
     if not success then
@@ -428,7 +447,7 @@ function bars.hide(bar)
             'name_text', 'action_text', 'attention_arrow_image', 'target_name_text',
             'target_status_image', 'prediction_text', 'threat_indicator_image',
             'kill_timer_text', 'chain_saver_indicator', 'alert_overlay',
-            'alert_text', 'critical_flash'
+            'alert_text', 'critical_flash', 'cast_track', 'cast_fill'
         }
         
         for _, element in ipairs(elements) do
@@ -680,7 +699,7 @@ function bars.update_alerts(bar, target_id)
         
         -- Show alert text
         if bar.alert_text then
-            bar.alert_text.alert_action = current_alert.action_name
+            bar.alert_text.alert_action = current_alert.action_name .. bars.update_cast(bar, current_alert)
             bar.alert_text:show()
         end
         
@@ -691,6 +710,25 @@ function bars.update_alerts(bar, target_id)
     if not success then
         windower.add_to_chat(123, 'Bars: Error updating alerts - ' .. tostring(err))
     end
+end
+
+-- Countdown strip for the alert's cast. Returns the seconds to show after the name ("  2.4", "  ~2.4"
+-- when it's an estimate), or '' when there's no countdown.
+function bars.update_cast(bar, alert)
+    local frac, left, known
+    if CastTimes and alert.alert_type ~= 'interrupt' then frac, left, known = CastTimes:remaining(alert.actor_id) end
+    if not bar.cast_track or not bar.cast_fill then return '' end
+    if not frac then
+        bar.cast_track:hide(); bar.cast_fill:hide()
+        return ''
+    end
+    local c = BarColors.get(alert.alert_type == 'magic' and 'magic' or 'tp')
+    local w = math.floor(bar.width * frac)
+    bar.cast_track:show()
+    bar.cast_fill:color(c.red, c.green, c.blue)
+    bar.cast_fill:width(math.max(1, w))
+    if w > 0 then bar.cast_fill:show() else bar.cast_fill:hide() end
+    return left > 0 and ('  %s%.1f'):format(known and '' or '~', left) or ''
 end
 
 -- Check if alert should be shown for this target
@@ -736,6 +774,8 @@ end
 function bars.hide_all_alerts(bar)
     if bar.alert_overlay then bar.alert_overlay:hide() end
     if bar.alert_text then bar.alert_text:hide() end
+    if bar.cast_track then bar.cast_track:hide() end
+    if bar.cast_fill then bar.cast_fill:hide() end
     if bar.critical_flash then bar.critical_flash:hide() end
 end
 

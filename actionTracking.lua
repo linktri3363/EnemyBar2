@@ -151,6 +151,12 @@ function ActionTracker:handleActionPacket(id, data)
                 self:trackEnmity(ai)
                 self:trackActions(ai)
                 self:trackDebuffs(ai)
+                -- The move landed: end its alert (every monster, whatever its ID range)
+                if ai.category == 4 or ai.category == 11 or ai.category == 3 then self:clearAlert(ai.actor_id) end
+                if CastTimes then
+                    local ok, cerr = pcall(CastTimes.handleAction, CastTimes, ai)
+                    if not ok then windower.add_to_chat(123, 'EnemyBar: Cast time error - ' .. tostring(cerr)) end
+                end
                 self:handleActionAlerts(ai)
                 if Pdif then Pdif:handleAction(ai) end
                 if Scoreboard then
@@ -225,7 +231,10 @@ function ActionTracker:handleActionAlerts(ai)
 
     local action_name, alert_type = self:parseActionData(ai)
     if action_name then
-        self:triggerActionAlert(action_name, alert_type, ai.actor_id)
+        -- A cast longer than the time limit keeps its alert until just after it should land
+        local secs = CastTimes and CastTimes:length(ai.actor_id)
+        if alert_type == 'interrupt' or not secs or secs + 2 <= self.alert_system.alert_duration then secs = nil end
+        self:triggerActionAlert(action_name, alert_type, ai.actor_id, secs and secs + 2)
     end
 end
 
@@ -464,7 +473,7 @@ function ActionTracker:trackActions(ai)
     -- Monster action categories: 7 = readies a TP move, 11 = the TP move lands,
     -- 8 = starts casting, 4 = the spell lands. 7/8 with param 28787 = interrupted.
     -- When the move lands, mark it done (the name stays a few seconds) and end the alert.
-    if ai.category == 4 or ai.category == 11 then
+    if ai.category == 4 or ai.category == 11 or ai.category == 3 then
         if self.tracked_actions[mob_id] then
             self.tracked_actions[mob_id].complete = true
             self.tracked_actions[mob_id].time = os.time()

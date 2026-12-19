@@ -94,6 +94,12 @@ local function alert_bool(label, field, saved, help)
         set = function(v) ActionTracker.alert_system[field] = v; settings.general[saved] = v end}
 end
 
+local function general_bool(label, key, help)
+    return {t = 'bool', label = label, mark = false, help = help,
+        get = function() return settings.general[key] ~= false end,
+        set = function(v) settings.general[key] = v end}
+end
+
 local function test_alert(label, name, kind)
     return {t = 'action', label = label, mark = false, momentary = true, get = function() return false end,
         set = function()
@@ -101,6 +107,8 @@ local function test_alert(label, name, kind)
             if not t then ConfigUI:message('Target something first, so there is a bar to show it on.') return end
             if not ActionTracker.alert_system.enabled then ConfigUI:message('Turn Final alert on first.') return end
             if settings.target_bar.show_alerts == false then ConfigUI:message('Final alert is off on the Target bar tab.') return end
+            if kind == 'interrupt' then CastTimes.active[t.id] = nil
+            else CastTimes:preview(t.id, kind == 'magic' and 'm' or 't', 4) end
             ActionTracker:triggerActionAlert(name, kind, t.id, 4)
         end,
         help = 'Shows a sample on your target bar for 4 seconds. Target anything first.'}
@@ -179,6 +187,8 @@ local TABS = {
          get = function() return settings.target_bar.show_sp ~= false end,
          set = function(v) for _, b in ipairs({'target_bar', 'subtarget_bar', 'focustarget_bar', 'aggro_bar'}) do settings[b].show_sp = v end end,
          help = 'Seconds left on Mighty Strikes, Perfect Dodge and other SP abilities. Each bar also has its own switch on its tab.'},
+        general_bool('Countdown bar', 'cast_bar', 'Shrinking bar above the HP bar, with seconds left, while an enemy casts or readies a TP move. ~ means an estimate.'),
+        general_bool('Learn casting times', 'cast_learn', 'Time enemy spells and TP moves and remember them per enemy, so the countdown gets accurate.'),
         alert_bool('Sounds', 'sounds_enabled', 'alert_sounds', 'Sound for critical and dangerous moves by the monster you are fighting.'),
         alert_bool('Chat warnings', 'chat_enabled', 'alert_chat', 'A chat line for critical and dangerous moves by the monster you are fighting.'),
         {t = 'num', label = 'Time limit (seconds)', min = 3, max = 30, step = 1, key = 'alert.duration',
@@ -189,6 +199,9 @@ local TABS = {
         test_alert('Test a spell', 'Fire IV', 'magic'),
         test_alert('Test a critical spell', 'Meteor', 'magic'),
         test_alert('Test an interrupt', 'Interrupted!', 'interrupt'),
+        {t = 'action', label = 'Forget learned times', mark = false, momentary = true, get = function() return false end,
+         set = function() CastTimes:forget('all'); ConfigUI:message('All learned casting times were cleared.') end,
+         help = 'Start learning from scratch. For one enemy: //eb cast forget <name>.'},
         reset_colors({'tp', 'sp', 'magic', 'critical', 'interrupt'}),
     }},
     {name = 'Target bar', s = 'target_bar', rows = bar_rows()},
