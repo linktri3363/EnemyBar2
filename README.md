@@ -1,10 +1,29 @@
-# EnemyBar Enhanced v2.9
+# EnemyBar2 (EnemyBar Enhanced)
 
-An advanced enemy tracking and threat management addon for Final Fantasy XI (Windower).
+**Version 2.18.0** · Windower 4 addon for Final Fantasy XI
 
-## Overview
+HP bars for your target, subtarget, focus target, pet and everything that's attacking your party, with warnings
+for enemy TP moves and spells, debuff timers, a damage meter and more. Every part can be moved, restyled or
+turned off in one settings window (`//eb config`).
 
-EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smart aggro filtering, action alerts, and job-specific profiles. This version features significant performance optimizations, improved error handling, and a modular architecture.
+**New here?** Load it (`//lua load enemybar2`), click the gold **EB2** button for settings, and type `//eb setup`
+to drag things where you want them.
+
+## What replaces what
+
+EB2 includes these addons, so unload the old ones to avoid seeing everything twice:
+
+| You used | EB2 has it as | Command |
+| --- | --- | --- |
+| Debuffing | Debuff icons | `//eb df` |
+| TargetInfo | TargetInfo | `//eb ti` |
+| PointWatch | Points (plus Sortie muffins) | `//eb pw` |
+| giltracker | Gil | `//eb gil` |
+| Scoreboard | Scoreboard | `//eb sb` |
+| PetTP | Pet bar | `//eb pet` |
+| LimbusHelper | Limbus chest tracker | `//eb lh` |
+| OdyPro's display | Odyssey panel | `//eb ody` |
+| finalAlert | Final alert | `//eb alert` |
 
 ## Features
 
@@ -12,7 +31,10 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
 - **Target/Subtarget/Focus Target Bars** - Visual HP bars with enhanced information
 - **Smart Aggro List** - Intelligent threat-based enemy filtering 
 - **HP Prediction System** - Death countdown timers based on damage trends
-- **Action Alert System** - Visual/audio warnings for dangerous enemy abilities
+- **Target colors** - The bar's color shows what you're looking at: enemy red-orange, NPC green, player white, pet blue ([details](#colors))
+- **Final alert** - Enemy TP moves, SP abilities and spells by name, with a flash, sounds and an SP countdown ([details](#final-alert))
+- **Pet bar** - Your pet's HP, with TP and MP under it
+- **pDIF** - Whether your melee hits are at the damage cap, with an optional GearSwap PDL swap
 - **Kill Timer** - Track time since last kill with chain saver functionality
 - **Job-Specific Profiles** - Auto-switching configurations optimized per job
 - **Limbus Chest Tracker** - Tracks the four treasure chests in Apollyon and Temenos (formerly the LimbusHelper addon)
@@ -33,24 +55,14 @@ EnemyBar Enhanced provides comprehensive enemy tracking with HP prediction, smar
 
 ## Installation
 
-1. Place all files in your Windower addons directory:
+1. Put the whole folder in your Windower addons folder, named `enemybar2`:
    ```
-   Windower4/addons/enemybar2/
+   Windower/addons/enemybar2/
    ```
+   The easiest way is to clone this repo with GitHub Desktop. Then updating is just **Pull** and `//lua r enemybar2`.
 
-2. Required files:
-   - `enemybar2.lua` - Main addon file
-   - `actionTracking.lua` - Action and threat tracking
-   - `bars.lua` - UI rendering system
-   - `limbus.lua` - Limbus chest tracker
-   - `odyssey.lua`, `odyssey_resistances.lua`, `odyssey_types.lua` - Odyssey panel
-   - `targetextras.lua`, `mob_jobs.lua` - SP timers, monster level/job, facing arrows
-   - `targetinfo.lua` - Target ID / hex ID / speed
-   - `debuffs.lua`, `debuffs_bluemagic.lua` - Debuff tracking and icons
-   - `points.lua`, `points_data.lua` - Points and muffin tracker
-   - `icons/buffs/` - Status effect icons
-   - `settings.xml` - Configuration file
-   - Image assets (bg_cap.png, bg_body.png, fg_body.png, etc.)
+2. Keep every file that comes with it. Your own settings are created in `data/` the first time you load it, and
+   updates never touch them.
 
 3. Load the addon:
    ```
@@ -72,7 +84,8 @@ listed down the left; click one to see its settings on the right.
 - **Drag** the title bar to move the window; **X** closes it (or type `//eb config` again)
 
 Every change takes effect immediately and is saved. The **General** tab has setup mode (to drag bars
-and modules into place), job-profile switching, the kill timer, action alerts and aggro tracking.
+and modules into place), job-profile switching, the kill timer and aggro tracking. **Target colors** and
+**Final alert** have tabs of their own.
 
 **Your changes win over job profiles.** Anything you change in the window is remembered as yours, and
 the Tank/Healer/DPS/Support profiles never change it on a job change (they still fill in everything
@@ -81,6 +94,48 @@ again, click **Let profiles set everything again** on the General tab.
 
 Job-profile switching, the kill timer and the alert toggles are now remembered between sessions
 (`general` in `data/settings.xml`), as is `//eb profile auto on/off`.
+
+## Colors
+
+The HP bar's color tells you what you're looking at, on the target, subtarget, focus target and aggro bars:
+
+| Target | Color |
+| --- | --- |
+| Enemies | Red-orange |
+| NPCs, doors and other objects | Green |
+| Players and trusts | White |
+| Pets: avatars, wyverns, automatons, jug and charmed pets, luopans (and the Pet bar) | Blue |
+
+Enemy move names have colors too: **TP moves** and **SP abilities** are yellow, and **magic** is purple.
+
+Change any of them in `//eb config`: **Target colors** for the bars, **Final alert** for the moves. To give each bar
+one fixed color instead, turn off **Color bars by target type** and pick each bar's own **Bar color** on its tab.
+
+```
+//eb colors                          - Show the current colors
+//eb colors on / off                 - Color bars by target type, or use each bar's own color
+//eb colors <kind> <R G B>           - Change one, 0-255 each, e.g. //eb colors npc 0 200 80
+//eb colors <kind> reset             - Put one back to its default
+//eb colors reset                    - Put them all back and turn coloring on
+     Kinds: enemy npc player pet tp sp magic critical interrupt
+```
+
+The color of the **name text** still shows claim: for example yellow for unclaimed, and red for claimed by you or your party.
+
+## Final alert
+
+When a monster readies a TP move or starts casting, its name appears on that monster's bar with a colored flash. It
+stays until the move lands or is interrupted (green "Interrupted!"), up to a time limit. Every monster on a bar gets
+its own alert. Players, pets and trusts never set one off.
+
+- **TP moves** are yellow and **magic** is purple.
+- **Critical moves** (Meteor, Death, Self-Destruct, Final Sting...) and any you emphasize flash red, with a sound and a
+  chat line. Other dangerous moves get a softer sound and a chat line. Sounds and chat are only for the monster you're fighting.
+- **SP countdown**: when a monster uses Mighty Strikes, Perfect Dodge, Invincible and so on, the seconds left show after
+  its HP% until it wears off. It ends early if the monster dies or a THF steals it with Larceny.
+
+The **Final alert** tab in `//eb config` has on/off, every color, the flash, the SP countdown, sounds, chat warnings, the
+time limit, and **Test** buttons that show a sample on your current target. Each bar's tab can also turn its own alerts off.
 
 ## Commands
 
@@ -106,7 +161,7 @@ Job-profile switching, the kill timer and the alert toggles are now remembered b
 //eb killtimer status                - Show current settings
 ```
 
-### Action Alerts
+### Final Alert
 ```
 //eb alert [toggle]                  - Toggle alert system
 //eb alert sounds [on/off]           - Toggle alert sounds
@@ -135,7 +190,7 @@ Job-profile switching, the kill timer and the alert toggles are now remembered b
 | `x`, `y` | number | Screen position |
 | `prediction_x` | number | Death prediction position, in pixels from the bar's left edge (default: centered). Or drag it sideways in `//eb setup` |
 | `font` | font name | |
-| `color` | R G B [alpha] | 0-255 each, e.g. `//eb set color t 255 0 0` |
+| `color` | R G B [alpha] | 0-255 each, e.g. `//eb set color t 255 0 0`. Only used with `//eb colors off` |
 | `count`, `stack_padding` (`padding`), `stack_dir` (`dir`) | number / up or down | Aggro bars only |
 
 Examples: `//eb set dist t on`, `//eb set width aggro 400`, `//eb set count a 4`.
@@ -278,11 +333,11 @@ PointWatch's custom format strings in its settings.xml are not used. Use the tog
 
 Tracks the debuffs your party and pets land on enemies (spells, blue magic, absorbs, steps,
 blood pacts, Angon/Tomahawk-type abilities) and shows the ones on your current target as
-status icons on the target bar:
+status icons, in their own movable spot (default) or on the target bar (`//eb df attach`):
 
-- The icons start from an anchor point on the bar. With the default left anchor, the newest
+- The icons start from an anchor point. With the default left anchor, the newest
   debuff sits at the anchor and older ones shift right (`anchor right` mirrors this).
-- A timer under each icon counts down in seconds and turns orange in the last 10 seconds.
+- A timer under each icon counts down (in minutes from 100 seconds up) and turns orange in the last 10 seconds.
   With `keep_buff` on, an expired debuff stays with a green `+seconds` overtime counter until
   the game says it wore off, which is how real durations are learned.
 - Step debuffs show the daze icon for their current level.
@@ -308,9 +363,8 @@ status icons on the target bar:
 - Tracked debuffs survive `//lua reload enemybar2`: they're saved on unload and restored on
   load if you're still in the same zone (within 30 minutes), with their timers intact.
 
-The icons follow the target bar wherever you drag it. In `//eb setup`, sample icons appear on
-the target bar; drag them to slide the row along the bar (they only move sideways and stay
-within the bar). `x`, `y` and `size` fine-tune them.
+In `//eb setup`, sample icons appear; drag them anywhere. With `//eb df attach` they follow the target
+bar instead, and dragging slides them along it. `x`, `y` and `size` fine-tune them.
 
 ### Details panel
 Things an icon can't show appear in a separate text panel, hidden whenever there's nothing to show:
@@ -467,7 +521,7 @@ EB2's math never require changes to your lua.
 
 On the target, subtarget, focus target and aggro bars (each can be turned on or off per bar in `//eb config`, or with `//eb set <sp|job|level|facing> <target|subtarget|focustarget|aggro|all> on|off`):
 
-- **SP ability timer**: when a monster (or player) uses Mighty Strikes, Hundred Fists, Perfect Dodge, Invincible and so on, a countdown shows after its HP% until it wears off. It ends early if the monster dies, the effect wears off, or a THF steals it with Larceny. The action alert still flashes when it's used; the timer is what follows.
+- **SP ability timer**: when a monster (or player) uses Mighty Strikes, Hundred Fists, Perfect Dodge, Invincible and so on, a countdown shows after its HP% until it wears off. It ends early if the monster dies, the effect wears off, or a THF steals it with Larceny. The final alert still flashes when it's used; the timer is what follows.
 - **Monster job**: Dynamis-Divergence (Volte NMs and the dual-job standard mobs), Orb BCNM, Master Trial and Sinister Reign monsters show their job after the name.
 - **Monster level**: shown after the name for monsters you've widescanned (EB2 reads the widescan results; it never scans by itself).
 - **Facing arrows** (target bar, on by default): two arrows left of the distance. The first is where the monster is from where you face (green = ahead of you). The second is where you are from where the monster faces (green = behind it, red = in front of it), for Sneak Attack, Trick Attack and staying out of front cones.
@@ -563,7 +617,7 @@ on or off: whether a bar is shown is your choice (`//eb set show <bar> on/off`, 
 ### Target Bar
 - Shows current target information
 - HP prediction with death countdown
-- Action alerts for dangerous abilities
+- Final alert for enemy TP moves and spells
 - Configurable size, position, and display options
 
 ### Subtarget Bar  
@@ -621,7 +675,7 @@ With `outside` on, those mobs appear on the aggro list at a lower priority than 
 ### Common Issues
 
 **Bars not showing:**
-- Check if addon is loaded: `//addon list`
+- Check if addon is loaded: `//lua list`
 - Verify you're not in a cutscene
 - Try toggling setup mode: `//eb setup`
 
@@ -645,43 +699,67 @@ With `outside` on, those mobs appear on the aggro list at a lower priority than 
 
 ```
 enemybar2/
-├── enemybar2.lua          - Main addon controller
-├── actionTracking.lua     - Threat and action tracking
-├── bars.lua              - UI rendering system  
-├── limbus.lua            - Limbus chest tracker
-├── targetinfo.lua        - Target ID / hex ID / speed
-├── points.lua            - XP/merits/JP/EP, Dynamis, Abyssea, Sortie muffins
-├── points_data.lua       - Master Level table, Dynamis and Abyssea data
-├── gil.lua               - Gil display (icons/gil.png)
-├── config_ui.lua         - Settings window (//eb config)
-├── linkui.lua            - Shared window toolkit (same as MacroBuilder, bluGuide, AutoControl, Forge)
-├── debuffs.lua           - Debuff tracking and icons
-├── debuffs_bluemagic.lua - Blue magic data for debuff tracking
-├── icons/buffs/          - Status effect icons (<buff id>.png)
-├── licenses/             - Licenses of incorporated addons
-├── settings.xml          - User configuration
-├── gui_settings.lua      - Legacy compatibility
-├── subtargetBar.lua      - Legacy compatibility  
-├── targetBar.lua         - Legacy compatibility
-└── icons/               - Status effect icons
-    ├── sleep.png
-    ├── bound.png
-    ├── petrified.png
-    └── terror.png
+├── enemybar2.lua             - Main file: events, commands, profiles, settings
+├── bars.lua                  - Draws the bars
+├── barcolors.lua             - Target, TP move, SP and magic colors
+├── actionTracking.lua        - Enemy moves, final alert, threat, kill timer
+├── targetextras.lua          - SP countdown, monster level/job, facing arrows
+├── mob_jobs.lua              - Monster job list
+├── targetinfo.lua            - Target ID / hex ID / speed
+├── petbar.lua                - Pet bar
+├── debuffs.lua               - Debuff tracking and icons
+├── debuffs_bluemagic.lua     - Blue magic data for debuff tracking
+├── pdif.lua, pdif_math.lua   - pDIF estimate
+├── EB2-GearSwap.lua          - GearSwap adapter (installed with //eb gs install)
+├── GEARSWAP_GUIDE.md         - Step-by-step GearSwap guide
+├── points.lua, points_data.lua - XP/merits/JP/EP, Dynamis, Abyssea, Sortie muffins
+├── gil.lua                   - Gil display
+├── scoreboard.lua            - Damage meter
+├── limbus.lua                - Limbus chest tracker
+├── odyssey.lua, odyssey_resistances.lua, odyssey_types.lua - Odyssey panel
+├── config_ui.lua             - Settings window (//eb config)
+├── linkui.lua                - Shared window toolkit (LinkUI)
+├── icons/, sounds/, *.png    - Images and alert sounds
+├── licenses/                 - Licenses of the addons EB2 includes
+├── data/                     - Your settings, created on first load
+└── gui_settings.lua, targetBar.lua, subtargetBar.lua - Old files, no longer used
 ```
 
 ## Version History
 
-### v2.9 (Current)
+### v2.18 (Current)
+- Bars are colored by target type: enemies red-orange, NPCs green, players and trusts white, pets blue. `//eb colors off` goes back to one color per bar.
+- TP moves and SP abilities are yellow and magic is purple, on the bar and in the final alert. The move name on the bar used to be repainted in the target name's color.
+- Settings window: new **Target colors** and **Final alert** tabs (colors, flash, SP countdown, sounds, chat warnings, time limit, test buttons). The alert settings moved there from General.
+- Fixed: turning off a bar's alerts or death countdown had no effect. The switches work now. The aggro list's alert switch was turned on once so it keeps showing alerts as before.
+- Fixed: `//eb alert toggle` and `//eb alert sounds` are remembered after a reload.
+- Fixed: a monster readying a player weapon skill showed "Unknown" as the move name on the bar.
+
+### v2.17
+- Debuff icons have their own movable spot by default, with timers, badges and TH level. `//eb df attach` puts them back on the target bar.
+
+### v2.16
+- Target extras: SP ability countdown, monster level, monster jobs and facing arrows.
+- Debuff timers show minutes from 100 seconds up.
+
+### v2.14 - v2.15
+- Added the Odyssey panel (`//eb ody`), then its layout options and separate target box.
+- Gil amount lines up with the coin; `//eb gil nudge` to fine-tune.
+
+### v2.11 - v2.13
+- Scoreboard display modes: a Mode button (left of Report) switches the meter between DPS, Accuracy (Hits / Swings / Acc), Crit rate (Crits / Hits / Crit), Weapon skills (WS / WS Acc / Avg) and Ranged accuracy; right-click goes back. Each mode sorts by its main number and shows the alliance figure in the footer. Report sends whatever is showing. `//eb sb mode [dps|acc|crit|ws|racc]` or the settings window.
+- Scoreboard: a Report button next to Reset sends the damage summary to party chat (once every 3 seconds at most; also in the settings window). A floating "SB" button, styled like the Hub and EB2 buttons, shows and hides the meter (gold = showing, dim = hidden; also brings it back from idle). Its spot is its own, beside the EB2 button to start; drag it anywhere. `//eb sb button on|off|reset`.
+- Scoreboard: the "Adventuring fellow" setting is now "Adventuring fellow/Trusts" and also decides whether trusts' damage counts. The Mode button only shows while there's damage on the meter.
+- EB2 and SB buttons: same 46x20 size as the Hub, Trust and DI buttons, labels centered, and they snap flush beside, above or below each other (and those buttons) when dropped within 12 pixels. Default row: Hub, EB2 (x 160), SB (x 210), Trust, DI. Buttons still at the old starting spots move to the new row once.
+
+### v2.10
+- Action alerts audit: TP moves now stay on the bar until they land (EB2 had them finished the moment they were readied); an alert lasts until the move lands or is interrupted (capped by the alert time limit, default 10s, in the settings window); every monster on a bar gets its own alert, not just your target; trusts never alert; interrupted casts no longer leave an "Unknown" action; alert sounds actually play (sounds/warning.wav and critical.wav) for the monster you're fighting; one chat line per critical/dangerous move and no "Interrupted!" spam; overlay transparency fixed; emphasized abilities and the time limit are remembered.
+- Last kill timer hides itself when there's nothing to count (no kill yet, or none that gave points in 5 minutes) and comes back on the next one. Setup mode still shows it for positioning.
+
+### v2.9
 - Debuff icons show a small tier badge in the top-left corner: III for Dia III, II for Slow II, F/D for Frazzle/Distract (FIII, DIII). Toggle with `//eb df badges` or in the settings window.
 - A small dot in the icon's top-right corner marks a debuff strengthened by Quick Draw (e.g. Light Shot on Dia). The shot boosts the debuff without changing its wear-off timer, and Light Shot counts even when its Sleep has no effect (sleep-immune NMs). pDIF treats a Light Shot as a Defense change.
 - Light Shot does one or the other: on a mob with Dia (or any damage-over-time effect) it only strengthens the Dia; on a mob with none it can put the mob to sleep, tracked as a sleep icon with a 60-second timer, removed when the mob wakes up.
-- EB2 and SB buttons: same 46x20 size as the Hub, Trust and DI buttons, labels centered, and they snap flush beside, above or below each other (and those buttons) when dropped within 12 pixels. Default row: Hub, EB2 (x 160), SB (x 210), Trust, DI. Buttons still at the old starting spots move to the new row once.
-- Scoreboard: the "Adventuring fellow" setting is now "Adventuring fellow/Trusts" and also decides whether trusts' damage counts. The Mode button only shows while there's damage on the meter.
-- Scoreboard display modes: a Mode button (left of Report) switches the meter between DPS, Accuracy (Hits / Swings / Acc), Crit rate (Crits / Hits / Crit), Weapon skills (WS / WS Acc / Avg) and Ranged accuracy; right-click goes back. Each mode sorts by its main number and shows the alliance figure in the footer. Report sends whatever is showing. `//eb sb mode [dps|acc|crit|ws|racc]` or the settings window.
-- Scoreboard: a Report button next to Reset sends the damage summary to party chat (once every 3 seconds at most; also in the settings window). A floating "SB" button, styled like the Hub and EB2 buttons, shows and hides the meter (gold = showing, dim = hidden; also brings it back from idle). Its spot is its own, beside the EB2 button to start; drag it anywhere. `//eb sb button on|off|reset`.
-- Last kill timer hides itself when there's nothing to count (no kill yet, or none that gave points in 5 minutes) and comes back on the next one. Setup mode still shows it for positioning.
-- Action alerts audit: TP moves now stay on the bar until they land (EB2 had them finished the moment they were readied); an alert lasts until the move lands or is interrupted (capped by the alert time limit, default 10s, in the settings window); every monster on a bar gets its own alert, not just your target; trusts never alert; interrupted casts no longer leave an "Unknown" action; alert sounds actually play (sounds/warning.wav and critical.wav) for the monster you're fighting; one chat line per critical/dangerous move and no "Interrupted!" spam; overlay transparency fixed; emphasized abilities and the time limit are remembered.
 - Last kill timer follows the points you're earning: Exemplar, else Capacity, else Limit, else Experience (whichever you've gained in the last 5 minutes), and shows which, e.g. "Last Kill (CP): 12s". It used to reset only on Exemplar points. Only your own gains count.
 - Settings window (General): Chain saver on/off and its weapon skill, picked from the weapon skills you have now. Remembered between sessions, also when set with //eb kt chainsaver.
 - Points: chained XP ("EXP chain #N!") now counts toward XP and its rate.
@@ -702,6 +780,7 @@ enemybar2/
 - Added the Points module: PointWatch's XP/merit/CP/EP readout with per-hour rates, Dynamis and Abyssea, plus a Sortie muffin (Gallimaufry) tracker with this run and best run. Passive only.
 
 ### v2.5
+- Added the pDIF module with GearSwap auto-swap, and the Pet bar
 - Added debuff icons with timers on the target bar (tracking ported from the Debuffing addon)
 - Icons anchor to either end of the bar and slide sideways in setup mode
 - Details panel for Helix/Kaustra damage, elemental damage bonuses and elemental shots
@@ -735,6 +814,10 @@ enemybar2/
 **Debuffs module**: Tracking from Debuffing (Xathe's Debuffed, Auk's Debuffing, Nsane's overhaul, maintained by Linktri; BSD 3-clause, see `licenses/Debuffing-LICENSE.txt`)  
 **Points module**: Based on PointWatch by Byrthnoth (Copyright (c) 2014; BSD 3-clause, see `licenses/PointWatch-LICENSE.txt`); muffin tracking idea from Gallionaire by Staticvoid  
 **Gil module**: Based on giltracker by sylandro (Copyright © 2017; BSD 3-clause, see `licenses/giltracker-LICENSE.txt`), including its coin icon  
+**Scoreboard module**: Based on Scoreboard by Suji (BSD, see `licenses/scoreboard-LICENSE.txt`)  
+**Target extras**: From Bars by Key (Keylesta@Valefor) (BSD 3-clause, see `licenses/Bars-LICENSE.txt`)  
+**Odyssey resistances**: From SheolHelper by Marian Arlt (BSD 3-clause, see `licenses/SheolHelper-LICENSE.txt`)  
+**Final alert**: Idea from the finalAlert addon  
 **Status icons**: From XivParty's assets, which credit KenshiDRK's partybuffs  
 **Framework**: Windower 4 for Final Fantasy XI
 
@@ -748,4 +831,4 @@ For issues or feature requests, refer to the Windower community forums or FFXI a
 
 ---
 
-*EnemyBar Enhanced v2.5 - Bringing modern performance and features to classic FFXI enemy tracking.*
+*EnemyBar2, maintained by Linktri.*

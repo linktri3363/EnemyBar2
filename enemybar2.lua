@@ -1,11 +1,11 @@
 --[[
 Enhanced EnemyBar2 with HP Prediction, Smart Filtering, Profile System, and Kill Timer
-Version 2.9 - Settings window (//eb config)
+See README.md ("Version History") for what changed in each version
 --]]
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.17.0'
+_addon.version = '2.18.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -17,6 +17,7 @@ local table = require('table')
 local packets = require('packets')
 
 -- Internal modules
+require('barcolors')
 require('bars')
 require('actionTracking')
 require('limbus')
@@ -356,7 +357,14 @@ function EnemyBar:updateDemoBar(bar, show)
             bars.update_target(bar, "Aggro Target Name", 47, 6.6, 1, 5.2, 3.1) 
         end
         bars.update_extras(bar, nil, true)
-        bars.update_action(bar, {ability={name="Meteor"}, is_dangerous=true}, '')
+        -- Samples: target = enemy, subtarget = NPC, focus = player; magic on the target, a TP move on the rest
+        bars.set_fill_color(bar, BarColors.fillKind(bar == self.bars.subtarget and 'npc'
+            or bar == self.bars.focustarget and 'player' or 'enemy'))
+        if bar == self.bars.target then
+            bars.update_action(bar, {ability={name="Meteor"}, kind='magic', is_dangerous=true}, '')
+        else
+            bars.update_action(bar, {ability={name="Bomb Toss"}, kind='tp'}, '')
+        end
         bars.update_enmity(bar, "Party Member", {red=102, green=255, blue=255})
         bars.update_status(bar, {})
         bars.set_name_color(bar, {red=255, green=180, blue=180})
@@ -378,6 +386,7 @@ function EnemyBar:updateLiveBar(bar, target, show, threat_data)
         return
     end
     
+    bars.set_fill_color(bar, BarColors.fill(target))
     bars.show(bar)
 
     local dist = self:getDistanceOptimized(target)
@@ -821,6 +830,8 @@ function EnemyBar:handleCommand(c, ...)
             self:showHelp()
         elseif c == 'tracking' or c == 'track' then
             self:handleTrackingCommand(args)
+        elseif c == 'colors' or c == 'color' or c == 'colours' or c == 'colour' then
+            BarColors:handleCommand(args)
         elseif c == 'pet' then
             Pet:handleCommand(args)
         elseif c == 'pw' or c == 'points' or c == 'pointwatch' or c == 'muffins' then
@@ -1015,7 +1026,7 @@ end
 
 function EnemyBar:showHelp()
     local helptext = {
-        'Enemy Bar Enhanced v2.9 - Command List:',
+        'Enemy Bar Enhanced v' .. _addon.version .. ' - Command List:',
         '1. profile/p [tank/healer/dps/support/list/auto] - Manage job profiles',
         '2. set/s [setting] [target/t/subtarget/st/focustarget/ft/aggro/a/all] [value] - Configure bars (//eb set for list)',
         '3. focustarget/ft/f [name/id/clear] - Set focus target',
@@ -1035,8 +1046,9 @@ function EnemyBar:showHelp()
         '17. config (or ui) - Settings window for every component',
         '18. button [lock/unlock/reset] - Show/hide the EB2 button (opens the settings); lock or move it back',
         '19. ody/odyssey [help] - Odyssey panel in Rabao and Sheol: segments, moglophones, amps, target resistances',
+        '20. colors [on/off/reset] or colors <enemy/npc/player/pet/tp/sp/magic/critical/interrupt> <R G B> - Bar and move colors',
         '',
-        'NEW in v2.3 - v2.9:',
+        'Modules:',
         '• Scoreboard damage meter (formerly the Scoreboard addon)',
         '• Gil display with coin icon (formerly giltracker)',
         '• Points: XP/CP/EP rates, Dynamis, Abyssea and Sortie muffins (formerly PointWatch)',
@@ -1550,10 +1562,17 @@ local defaults = {
         font='Arial', font_size=9,
         show=false, show_target=false, show_target_icon=false,
         show_action=false, show_dist=false, show_debuff=false, 
-        show_prediction=true, show_kill_timer=false, show_alerts=false, show_level=true, show_job=true, show_sp=true, show_facing=false,
+        show_prediction=true, show_kill_timer=false, show_alerts=true, show_level=true, show_job=true, show_sp=true, show_facing=false,
         count=6, stack_dir='down', stack_padding=27
     },
     tracking = {alliance=true, pets=true, outside=false},
+    bar_colors = {                      -- barcolors.lua; enabled=false: each bar uses its own color
+        enabled=true,
+        enemy=BarColors.DEFAULTS.enemy, npc=BarColors.DEFAULTS.npc,
+        player=BarColors.DEFAULTS.player, pet=BarColors.DEFAULTS.pet,
+        tp=BarColors.DEFAULTS.tp, magic=BarColors.DEFAULTS.magic,
+        sp=BarColors.DEFAULTS.sp, critical=BarColors.DEFAULTS.critical, interrupt=BarColors.DEFAULTS.interrupt
+    },
     debuffs = {
         show=true, icon_size=20, spacing=6, max_icons=10, anchor='left', x=0, offset_y=0,
         timers=true, timer_font='Grammara', timer_size=8, show_th=true, badges=true,
@@ -1618,7 +1637,7 @@ local defaults = {
     },
     general = {
         auto_profiles=true,             -- job profiles switch on job change
-        kill_timer=true, alerts=true, alert_sounds=true,
+        kill_timer=true, alerts=true, alert_sounds=true, alert_chat=true, alert_flash=true,
         chain_saver=false, chain_saver_ws='NONE',
         alert_duration=10, alert_emphasize='none'
     },
@@ -1649,6 +1668,14 @@ if settings_old.pos then
 end
 
 settings = config.load(defaults)
+
+-- Once (v2.18): a bar's "Final alert" switch used to be ignored, so the aggro list showed alerts even though
+-- its saved setting said off. The switch works now; turn it on so nothing changes until you choose.
+if not settings.general.alerts_v then   -- (alerts_v: set here once, not a default)
+    settings.aggro_bar.show_alerts = true
+    settings.general.alerts_v = 1
+    settings:save()
+end
 config.register(settings, function()
     tracking_settings.alliance = settings.tracking.alliance
     tracking_settings.pets     = settings.tracking.pets
@@ -1662,6 +1689,8 @@ ProfileManager.auto_switch = settings.general.auto_profiles ~= false
 ActionTracker.kill_timer.enabled = settings.general.kill_timer ~= false
 ActionTracker.alert_system.enabled = settings.general.alerts ~= false
 ActionTracker.alert_system.sounds_enabled = settings.general.alert_sounds ~= false
+ActionTracker.alert_system.chat_enabled = settings.general.alert_chat ~= false
+ActionTracker.alert_system.flash = settings.general.alert_flash ~= false
 ActionTracker.alert_system.alert_duration = tonumber(settings.general.alert_duration) or 10
 ActionTracker:loadEmphasized(settings.general.alert_emphasize)
 ActionTracker.kill_timer.chain_saver_enabled = settings.general.chain_saver == true
@@ -1685,5 +1714,5 @@ EnemyBar:cachePartyMembers()
 ConfigUI:buildButton()
 
 -- Welcome message
-windower.add_to_chat(207, 'EnemyBar Enhanced v2.9 loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif), Points (//eb pw), Gil (//eb gil) and Scoreboard (//eb sb) included.')
+windower.add_to_chat(207, 'EnemyBar Enhanced v' .. _addon.version .. ' loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif), Points (//eb pw), Gil (//eb gil) and Scoreboard (//eb sb) included.')
 windower.add_to_chat(207, 'Use //eb config for the settings window, //eb help for commands.')

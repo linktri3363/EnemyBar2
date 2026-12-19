@@ -104,6 +104,7 @@ function Pet:update(setup_mode)
         if d.max_hp and d.max_hp > 0 then d.hp = math.floor(d.max_hp * pet.hpp / 100 + 0.5) end
     end
 
+    bars.set_fill_color(self.bar, BarColors.fillKind('pet'))
     bars.show(self.bar)
     bars.update_target(self.bar, name, hpp, 0, nil, nil, nil)
     self.info:text(info_line(d))

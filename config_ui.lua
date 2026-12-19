@@ -45,6 +45,7 @@ local COLORS = {
     {'Green', 0, 150, 50}, {'Lime', 100, 200, 100}, {'Teal', 40, 150, 120}, {'Cyan', 0, 180, 220},
     {'Blue', 40, 90, 220}, {'Navy', 12, 50, 101}, {'Purple', 93, 0, 255}, {'Pink', 230, 90, 180},
     {'Grey', 120, 120, 130}, {'White', 235, 235, 235},
+    {'Red-orange', 255, 85, 30}, {'Yellow', 255, 225, 60}, {'Violet', 190, 120, 255}, {'Mint', 150, 255, 150},
 }
 
 --------------------------------------------------------------------------------------------------
@@ -58,7 +59,7 @@ local function bar_rows(extra)
     local rows = {
         {t = 'bool', k = 'show', label = 'Show', help = 'Show this bar at all.'},
         {t = 'num', k = 'width', label = 'Width', min = 80, max = 1400, step = 10, help = 'Bar width in pixels.'},
-        {t = 'color', k = 'color', label = 'Bar color', help = 'Color of the HP fill. Click for the next color, right-click for the previous one.'},
+        {t = 'color', k = 'color', label = 'Bar color', help = 'Color of the HP fill. Only used when "Color bars by target type" is off (Target colors tab).'},
         {t = 'font', k = 'font', label = 'Font', help = 'Font for the name and HP%. Click for the next font, right-click for the previous.'},
         {t = 'num', k = 'font_size', label = 'Font size', min = 6, max = 30, step = 1, help = 'Size of the name and HP% text.'},
         {t = 'bool', k = 'show_target', label = "Show who it's targeting", help = "Name of whoever the monster is attacking, at the right end of the bar."},
@@ -68,7 +69,7 @@ local function bar_rows(extra)
         {t = 'bool', k = 'show_debuff', label = 'Status icons', help = 'Sleep / bind / petrify / terror icons on the bar.'},
         {t = 'bool', k = 'show_prediction', label = 'Death countdown', help = 'Seconds until the monster dies, worked out from how fast its HP is falling.'},
         {t = 'bool', k = 'show_kill_timer', label = 'Last kill timer', help = 'Time since your last kill (for chains).'},
-        {t = 'bool', k = 'show_alerts', label = 'Action alerts', help = 'Flash the move name when this monster readies a TP move or starts casting.'},
+        {t = 'bool', k = 'show_alerts', label = 'Final alert', help = 'Show the move name when this monster readies a TP move or starts casting. Colors and sounds: Final alert tab.'},
     }
     -- This tab's own settings, then the target extras
     for _, r in ipairs(extra or {}) do rows[#rows + 1] = r end
@@ -84,6 +85,34 @@ end
 local function auto_size(label, help)
     return {t = 'num', k = 'font_size', label = label or 'Font size', min = 0, max = 30, step = 1, zero = 'auto',
             help = help or 'Text size. auto (0) matches the target bar.'}
+end
+
+-- Rows for the Final alert and Target colors tabs
+local function alert_bool(label, field, saved, help)
+    return {t = 'bool', label = label, mark = false, help = help,
+        get = function() return ActionTracker.alert_system[field] end,
+        set = function(v) ActionTracker.alert_system[field] = v; settings.general[saved] = v end}
+end
+
+local function test_alert(label, name, kind)
+    return {t = 'action', label = label, mark = false, momentary = true, get = function() return false end,
+        set = function()
+            local t = windower.ffxi.get_mob_by_target('t')
+            if not t then ConfigUI:message('Target something first, so there is a bar to show it on.') return end
+            if not ActionTracker.alert_system.enabled then ConfigUI:message('Turn Final alert on first.') return end
+            if settings.target_bar.show_alerts == false then ConfigUI:message('Final alert is off on the Target bar tab.') return end
+            ActionTracker:triggerActionAlert(name, kind, t.id, 4)
+        end,
+        help = 'Shows a sample on your target bar for 4 seconds. Target anything first.'}
+end
+
+local function reset_colors(kinds)
+    return {t = 'action', label = 'Default colors', mark = false, momentary = true, get = function() return false end,
+        set = function()
+            BarColors.reset(kinds)
+            ConfigUI:message('These colors are back to the defaults.')
+        end,
+        help = 'Put every color on this tab back to its default.'}
 end
 
 local TABS = {
@@ -116,16 +145,6 @@ local TABS = {
          get = function() return ActionTracker.kill_timer.chain_saver_ws or 'NONE' end,
          set = function(v) ActionTracker.kill_timer.chain_saver_ws = v; settings.general.chain_saver_ws = v end, apply = 'live',
          help = 'Used automatically in the chain window if you have 1000+ TP. NONE = just mark the window.'},
-        {t = 'bool', label = 'Action alerts', get = function() return ActionTracker.alert_system.enabled end,
-         set = function(v) ActionTracker.alert_system.enabled = v; settings.general.alerts = v end, apply = 'live',
-         help = 'Warn when a monster starts a dangerous move.'},
-        {t = 'bool', label = 'Alert sounds', get = function() return ActionTracker.alert_system.sounds_enabled end,
-         set = function(v) ActionTracker.alert_system.sounds_enabled = v; settings.general.alert_sounds = v end, apply = 'live',
-         help = 'Sound for critical and dangerous moves by the monster you are fighting.'},
-        {t = 'num', label = 'Alert time limit', min = 3, max = 30, step = 1, suffix = 's', key = 'alert.duration',
-         get = function() return ActionTracker.alert_system.alert_duration end,
-         set = function(v) ActionTracker.alert_system.alert_duration = v; settings.general.alert_duration = v end, apply = 'live',
-         help = 'An alert ends when the move lands or is interrupted; this is the most it can stay up.'},
         {t = 'bool', label = 'Track alliance aggro', key = 'tracking.alliance', get = function() return settings.tracking.alliance end,
          set = function(v) settings.tracking.alliance = v end, apply = 'tracking',
          help = "Monsters attacking anyone in your alliance, not just your party."},
@@ -140,6 +159,38 @@ local TABS = {
          set = function() settings.custom_keys = 'none'; ConfigUI:message('Profiles can change every setting again.') end, apply = 'live',
          help = 'Forget which settings you changed here, so job profiles can change all of them again.'},
     }},
+    {name = 'Target colors', s = 'bar_colors', apply = 'live', rows = {
+        {t = 'bool', k = 'enabled', label = 'Color bars by target type', help = "On: the bar's color shows what you're looking at. Off: each bar uses its own Bar color."},
+        {t = 'color', k = 'enemy', label = 'Enemies', help = 'Bar color for monsters. Click for the next color, right-click for the previous one.'},
+        {t = 'color', k = 'npc', label = 'NPCs', help = 'Bar color for NPCs, doors and other objects.'},
+        {t = 'color', k = 'player', label = 'Players', help = 'Bar color for players and trusts.'},
+        {t = 'color', k = 'pet', label = 'Pets', help = 'Bar color for pets (avatars, wyverns, automatons, jugs, charmed, luopans) and the Pet bar.'},
+        reset_colors({'enemy', 'npc', 'player', 'pet'}),
+    }},
+    {name = 'Final alert', s = 'bar_colors', apply = 'live', rows = {
+        alert_bool('Final alert', 'enabled', 'alerts', "Show a monster's TP move or spell on its bar until it lands or is interrupted. Each bar also has its own switch on its tab."),
+        {t = 'color', k = 'tp', label = 'TP move color', help = 'Color of the name when a monster readies a TP move or weapon skill.'},
+        {t = 'color', k = 'sp', label = 'SP countdown color', help = 'Color of the SP ability countdown after the HP% (Mighty Strikes 27).'},
+        {t = 'color', k = 'magic', label = 'Magic color', help = 'Color of the name when a monster casts a spell.'},
+        {t = 'color', k = 'critical', label = 'Critical flash color', help = 'Flash behind the deadliest moves (Meteor, Death, Self-Destruct...) and the ones you emphasize.'},
+        {t = 'color', k = 'interrupt', label = 'Interrupted color', help = 'Color of "Interrupted!" when a move or cast is stopped.'},
+        alert_bool('Flash behind the name', 'flash', 'alert_flash', 'The colored flash around the bar. Off: just the name.'),
+        {t = 'bool', label = 'SP countdown (all bars)', mark = false, apply = 'bars',
+         get = function() return settings.target_bar.show_sp ~= false end,
+         set = function(v) for _, b in ipairs({'target_bar', 'subtarget_bar', 'focustarget_bar', 'aggro_bar'}) do settings[b].show_sp = v end end,
+         help = 'Seconds left on Mighty Strikes, Perfect Dodge and other SP abilities. Each bar also has its own switch on its tab.'},
+        alert_bool('Sounds', 'sounds_enabled', 'alert_sounds', 'Sound for critical and dangerous moves by the monster you are fighting.'),
+        alert_bool('Chat warnings', 'chat_enabled', 'alert_chat', 'A chat line for critical and dangerous moves by the monster you are fighting.'),
+        {t = 'num', label = 'Time limit (seconds)', min = 3, max = 30, step = 1, key = 'alert.duration',
+         get = function() return ActionTracker.alert_system.alert_duration end,
+         set = function(v) ActionTracker.alert_system.alert_duration = v; settings.general.alert_duration = v end,
+         help = 'An alert ends when the move lands or is interrupted; this is the most it can stay up.'},
+        test_alert('Test a TP move', 'Bomb Toss', 'weapon_skill'),
+        test_alert('Test a spell', 'Fire IV', 'magic'),
+        test_alert('Test a critical spell', 'Meteor', 'magic'),
+        test_alert('Test an interrupt', 'Interrupted!', 'interrupt'),
+        reset_colors({'tp', 'sp', 'magic', 'critical', 'interrupt'}),
+    }},
     {name = 'Target bar', s = 'target_bar', rows = bar_rows()},
     {name = 'Subtarget bar', s = 'subtarget_bar', rows = bar_rows()},
     {name = 'Focus target', s = 'focustarget_bar', rows = bar_rows()},
@@ -151,7 +202,7 @@ local TABS = {
     {name = 'Pet bar', s = 'pet_bar', rows = {
         {t = 'bool', k = 'show', label = 'Show', help = "Your pet's HP / MP / TP bar."},
         {t = 'num', k = 'width', label = 'Width', min = 80, max = 800, step = 10, help = 'Bar width in pixels.'},
-        {t = 'color', k = 'color', label = 'Bar color', help = 'Color of the HP fill.'},
+        {t = 'color', k = 'color', label = 'Bar color', help = 'Color of the HP fill. Only used when "Color bars by target type" is off (Target colors tab).'},
         {t = 'font', k = 'font', label = 'Font', help = "Font for the pet's name."},
         {t = 'num', k = 'font_size', label = 'Font size', min = 6, max = 30, step = 1, help = "Size of the pet's name."},
         {t = 'font', k = 'info_font', label = 'Info font', help = 'Font for the MP / TP line.'},

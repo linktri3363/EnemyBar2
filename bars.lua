@@ -40,11 +40,11 @@ function bars.new(bar_settings)
             show_target_icon = bar_settings.show_target_icon or false,
             show_action = bar_settings.show_action or false,
             show_debuff = bar_settings.show_debuff or false,
-            show_prediction = bar_settings.show_prediction or true,
+            show_prediction = bar_settings.show_prediction ~= false,
             -- Death prediction x position (pixels from the bar's left edge; nil = centered)
             prediction_x = tonumber(bar_settings.prediction_x),
             show_kill_timer = bar_settings.show_kill_timer or false,
-            show_alerts = bar_settings.show_alerts or true,
+            show_alerts = bar_settings.show_alerts ~= false,
             -- Target extras (targetextras.lua): on unless turned off; facing arrows only when turned on
             show_level = bar_settings.show_level ~= false,
             show_job = bar_settings.show_job ~= false,
@@ -461,6 +461,20 @@ function bars.set_value(bar, value)
     end
 end
 
+-- Color the HP bar. color = nil goes back to the bar's own color.
+function bars.set_fill_color(bar, color)
+    if not bar then return end
+    color = color or bar.color
+    local r, g, b = color.red or 255, color.green or 255, color.blue or 255
+    local f = bar.fill
+    if f and f[1] == r and f[2] == g and f[3] == b then return end
+    bar.fill = {r, g, b}
+    if bar.left_cap_image then bar.left_cap_image:color(r, g, b) end
+    if bar.right_cap_image then bar.right_cap_image:color(r / 2, g / 2, b / 2) end
+    if bar.background_body_image then bar.background_body_image:color(r, g, b) end
+    if bar.foreground_body_image then bar.foreground_body_image:color(r, g, b) end
+end
+
 -- Set name text color safely
 function bars.set_name_color(bar, color)
     if not bar or not color then return end
@@ -472,7 +486,6 @@ function bars.set_name_color(bar, color)
         local b = color.blue or 255
         
         if bar.name_text then bar.name_text:color(r, g, b) end
-        if bar.action_text then bar.action_text:color(r, g, b) end
     end)
     
     if not success then
@@ -523,7 +536,7 @@ function bars.update_extras(bar, target, preview)
         if preview then
             local s = TargetExtras.SAMPLE
             tag = (bar.show_job or bar.show_level) and s.tag or ''
-            sp = bar.show_sp and s.sp or ''
+            sp = bar.show_sp and ('  ' .. BarColors.cs('sp') .. 'Mighty Strikes 27\\cr') or ''
             facing = bar.show_facing and s.facing or ''
         elseif target then
             tag = TargetExtras.tag(target, bar.show_job, bar.show_level)
@@ -656,7 +669,6 @@ function bars.update_alerts(bar, target_id)
         
         if not current_alert then
             bars.hide_all_alerts(bar)
-            bars.restore_original_colors(bar)
             return
         end
         
@@ -669,7 +681,6 @@ function bars.update_alerts(bar, target_id)
         -- Show alert text
         if bar.alert_text then
             bar.alert_text.alert_action = current_alert.action_name
-            bar.alert_text:color(255, 255, 255) -- White text
             bar.alert_text:show()
         end
         
@@ -694,35 +705,29 @@ function bars.should_show_alert(current_alert, target_id)
     return current_alert.actor_id == target_id
 end
 
--- Apply alert-specific visual styling
+-- Apply alert-specific visual styling: yellow for TP moves, purple for magic
 function bars.apply_alert_styling(bar, current_alert)
-    if current_alert.alert_type == 'interrupt' then
-        -- Interrupted: no overlay, just a green "Interrupted!"
+    local interrupted = current_alert.alert_type == 'interrupt'
+    local critical = current_alert.is_critical or current_alert.is_emphasized
+    local c = BarColors.get(interrupted and 'interrupt' or current_alert.alert_type == 'magic' and 'magic' or 'tp')
+    local flash = ActionTracker.alert_system.flash ~= false
+    if bar.alert_text then bar.alert_text:color(c.red, c.green, c.blue) end
+
+    if interrupted or not flash then
+        -- Text only: "Interrupted!", or the flash is turned off
         if bar.alert_overlay then bar.alert_overlay:hide() end
-        if bar.alert_text then bar.alert_text:color(150, 255, 150) end
-    elseif current_alert.is_critical or current_alert.is_emphasized then
-        -- Critical alert - red overlay
+    elseif critical then
+        -- Critical alert - red overlay by default (the text keeps its TP move / magic color)
         if bar.alert_overlay then
-            bar.alert_overlay:color(255, 0, 0); bar.alert_overlay:alpha(200)
+            local r = BarColors.get('critical')
+            bar.alert_overlay:color(r.red, r.green, r.blue); bar.alert_overlay:alpha(200)
             bar.alert_overlay:show()
-        end
-    elseif current_alert.alert_type == "magic" then
-        -- Magic alert - purple overlay
-        if bar.alert_overlay then
-            bar.alert_overlay:color(150, 50, 200); bar.alert_overlay:alpha(150)
-            bar.alert_overlay:show()
-        end
-        if bar.alert_text then 
-            bar.alert_text:color(255, 200, 255) 
         end
     else
-        -- Weapon skill alert - orange overlay
+        -- TP move or magic - overlay in a darker shade of the same color
         if bar.alert_overlay then
-            bar.alert_overlay:color(200, 120, 0); bar.alert_overlay:alpha(150)
+            bar.alert_overlay:color(c.red * 0.8, c.green * 0.8, c.blue * 0.8); bar.alert_overlay:alpha(150)
             bar.alert_overlay:show()
-        end
-        if bar.alert_text then 
-            bar.alert_text:color(255, 255, 150) 
         end
     end
 end
@@ -734,16 +739,6 @@ function bars.hide_all_alerts(bar)
     if bar.critical_flash then bar.critical_flash:hide() end
 end
 
--- Restore original bar colors
-function bars.restore_original_colors(bar)
-    if bar.background_body_image then 
-        bar.background_body_image:color(bar.color.red, bar.color.green, bar.color.blue, bar.color.alpha)
-    end
-    if bar.foreground_body_image then 
-        bar.foreground_body_image:color(bar.color.red, bar.color.green, bar.color.blue, bar.color.alpha)
-    end
-end
-
 -- Update action display with enhanced formatting
 function bars.update_action(bar, action_data, debug)
     if not bar or not bar.action_text then return end
@@ -753,13 +748,10 @@ function bars.update_action(bar, action_data, debug)
             local action_name = action_data.ability and 
                                (action_data.ability.name or action_data.ability.en) or "Unknown"
             
-            -- Color code dangerous actions
-            if action_data.is_dangerous then
-                bar.action_text:color(255, 100, 100)
-                action_name = "⚠ " .. action_name
-            else
-                bar.action_text:color(255, 255, 255)
-            end
+            -- Yellow for TP moves, purple for magic; dangerous ones also get a warning sign
+            local c = BarColors.get(action_data.kind == 'magic' and 'magic' or 'tp')
+            bar.action_text:color(c.red, c.green, c.blue)
+            if action_data.is_dangerous then action_name = "⚠ " .. action_name end
             
             bar.action_text.action = action_name
             bar.action_text:show()

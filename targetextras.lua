@@ -58,7 +58,6 @@ local DEATH_MESSAGES = {[6] = true, [20] = true, [113] = true, [406] = true, [60
 local WEAR_OFF_MESSAGES = {[64] = true, [204] = true, [206] = true, [350] = true, [531] = true}
 local MSG_LARCENY = 453     -- "<thief> steals the effect of <buff> from <mob>"
 
-local C_SP   = '\\cs(255,120,120)'
 local C_JOB  = '\\cs(255,200,120)'
 local C_LVL  = '\\cs(200,210,230)'
 local C_END  = '\\cr'
@@ -85,7 +84,7 @@ function TargetExtras.spText(target, now)
     if left <= 0 then TargetExtras.sp[target.id] = nil return '' end
     left = math.ceil(left)
     local t = left >= 60 and ('%d:%02d'):format(math.floor(left / 60), left % 60) or tostring(left)
-    return '  ' .. C_SP .. e.name .. ' ' .. t .. C_END
+    return '  ' .. BarColors.cs('sp') .. e.name .. ' ' .. t .. C_END
 end
 
 -- ---------------------------------------------------------------------------
@@ -151,7 +150,6 @@ end
 -- Sample text for setup mode
 TargetExtras.SAMPLE = {
     tag = ' ' .. C_JOB .. 'WAR' .. C_END,
-    sp = '  ' .. C_SP .. 'Mighty Strikes 27' .. C_END,
     facing = C_GOOD .. ARROW.up .. C_END .. C_GOOD .. ARROW.down .. C_END .. ' ',
 }
 

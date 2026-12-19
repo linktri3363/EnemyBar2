@@ -92,7 +92,8 @@ ActionTracker = {
     alert_system = {
         enabled = true,
         sounds_enabled = true,
-        visual_alerts_enabled = true,
+        chat_enabled = true,      -- chat line for critical/dangerous moves
+        flash = true,             -- colored flash behind the move name
         alert_duration = ALERT_DURATION,
         emphasized_abilities = {},
         last_alert_time = 0,
@@ -292,7 +293,7 @@ function ActionTracker:clearAlert(actor_id)
     if as.current_alert and as.current_alert.actor_id == actor_id then as.current_alert = nil end
 end
 
-function ActionTracker:triggerActionAlert(action_name, alert_type, actor_id)
+function ActionTracker:triggerActionAlert(action_name, alert_type, actor_id, seconds)
     local as = self.alert_system
     as.alerts = as.alerts or {}
     local current_time = os.clock()
@@ -301,7 +302,7 @@ function ActionTracker:triggerActionAlert(action_name, alert_type, actor_id)
         alert_type = alert_type,
         actor_id = actor_id,
         start_time = current_time,
-        duration = alert_type == 'interrupt' and INTERRUPT_ALERT_SECONDS or nil,
+        duration = seconds or (alert_type == 'interrupt' and INTERRUPT_ALERT_SECONDS) or nil,
         is_emphasized = self:isActionEmphasized(action_name),
         is_critical = CRITICAL_ACTIONS[action_name] or false
     }
@@ -321,7 +322,9 @@ function ActionTracker:triggerActionAlert(action_name, alert_type, actor_id)
     if not self:isAlertFocus(actor_id) or alert_type == 'interrupt' then return end
     local level = (alert.is_critical or alert.is_emphasized) and 'critical'
                   or (DANGEROUS_ACTIONS[action_name] and 'warning') or nil
-    if level == 'critical' then
+    if not as.chat_enabled then
+        -- no chat line
+    elseif level == 'critical' then
         windower.add_to_chat(207, 'CRITICAL ALERT: ' .. action_name .. '!')
     elseif level == 'warning' then
         windower.add_to_chat(207, 'WARNING: ' .. action_name)
@@ -486,6 +489,7 @@ function ActionTracker:trackActions(ai)
         time = os.time(),
         complete = false,
         ability = nil,
+        kind = ai.category == 8 and 'magic' or 'tp',   -- colors the name (barcolors.lua)
         is_dangerous = false
     }
     
@@ -493,7 +497,7 @@ function ActionTracker:trackActions(ai)
         local param = ai.targets[1].actions[1].param
         if param then
             if ai.category == 7 then
-                local skill_data = res.monster_abilities[param]
+                local skill_data = res.monster_abilities[param] or res.weapon_skills[param]
                 if skill_data then
                     action_data.ability = skill_data
                     action_data.is_dangerous = DANGEROUS_ACTIONS[skill_data.name] or DANGEROUS_ACTIONS[skill_data.en] or false
@@ -897,11 +901,13 @@ end
 function ActionTracker:toggleAlertSystem()
     self.alert_system.enabled = not self.alert_system.enabled
     windower.add_to_chat(207, 'Alert System: ' .. (self.alert_system.enabled and 'ON' or 'OFF'))
+    if settings and settings.general then settings.general.alerts = self.alert_system.enabled; settings:save() end
 end
 
 function ActionTracker:toggleAlertSounds()
     self.alert_system.sounds_enabled = not self.alert_system.sounds_enabled
     windower.add_to_chat(207, 'Alert Sounds: ' .. (self.alert_system.sounds_enabled and 'ON' or 'OFF'))
+    if settings and settings.general then settings.general.alert_sounds = self.alert_system.sounds_enabled; settings:save() end
 end
 
 function ActionTracker:setAlertDuration(duration)
