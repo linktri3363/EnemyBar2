@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.19.0'
+_addon.version = '2.20.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -368,7 +368,8 @@ function EnemyBar:updateDemoBar(bar, show)
         end
         bars.update_enmity(bar, "Party Member", {red=102, green=255, blue=255})
         bars.update_status(bar, {})
-        bars.set_name_color(bar, {red=255, green=180, blue=180})
+        bars.set_name_color(bar, BarColors.get(bar == self.bars.subtarget and 'npc'
+            or bar == self.bars.focustarget and 'player' or 'enemy'))
         bars.update_kill_timer(bar, true)
         bars.update_alerts(bar, 12345)
     else
@@ -513,7 +514,13 @@ function EnemyBar:getTintByTarget(target)
     
     if hpp == 0 then
         return {red=155, green=155, blue=155}
-    elseif claim_status == 1 or claim_status == 2 then
+    end
+
+    -- Color by target type (barcolors.lua); nil = show claim, below
+    local type_color = BarColors.name(target)
+    if type_color then return type_color end
+
+    if claim_status == 1 or claim_status == 2 then
         return {red=255, green=130, blue=130}
     elseif claim_status == 3 then
         return {red=255, green=142, blue=205}
@@ -1571,8 +1578,8 @@ local defaults = {
         count=6, stack_dir='down', stack_padding=27
     },
     tracking = {alliance=true, pets=true, outside=false},
-    bar_colors = {                      -- barcolors.lua; enabled=false: each bar uses its own color
-        enabled=true,
+    bar_colors = {                      -- barcolors.lua; names colored by target type
+        enabled=true, bar=false, claim=false,   -- bar: color the HP bar too; claim: enemy names show claim
         enemy=BarColors.DEFAULTS.enemy, npc=BarColors.DEFAULTS.npc,
         player=BarColors.DEFAULTS.player, pet=BarColors.DEFAULTS.pet,
         tp=BarColors.DEFAULTS.tp, magic=BarColors.DEFAULTS.magic,
@@ -1682,6 +1689,7 @@ if not settings.general.alerts_v then   -- (alerts_v: set here once, not a defau
     settings.general.alerts_v = 1
     settings:save()
 end
+BarColors.migrate()
 config.register(settings, function()
     tracking_settings.alliance = settings.tracking.alliance
     tracking_settings.pets     = settings.tracking.pets

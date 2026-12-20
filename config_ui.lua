@@ -46,6 +46,7 @@ local COLORS = {
     {'Blue', 40, 90, 220}, {'Navy', 12, 50, 101}, {'Purple', 93, 0, 255}, {'Pink', 230, 90, 180},
     {'Grey', 120, 120, 130}, {'White', 235, 235, 235},
     {'Red-orange', 255, 85, 30}, {'Yellow', 255, 225, 60}, {'Violet', 190, 120, 255}, {'Mint', 150, 255, 150},
+    {'Coral', 255, 110, 60}, {'Light green', 110, 220, 110}, {'Light blue', 100, 170, 255},
 }
 
 --------------------------------------------------------------------------------------------------
@@ -59,7 +60,7 @@ local function bar_rows(extra)
     local rows = {
         {t = 'bool', k = 'show', label = 'Show', help = 'Show this bar at all.'},
         {t = 'num', k = 'width', label = 'Width', min = 80, max = 1400, step = 10, help = 'Bar width in pixels.'},
-        {t = 'color', k = 'color', label = 'Bar color', help = 'Color of the HP fill. Only used when "Color bars by target type" is off (Target colors tab).'},
+        {t = 'color', k = 'color', label = 'Bar color', help = 'Color of the HP fill. Not used while "Color the bar too" is on (Target colors tab).'},
         {t = 'font', k = 'font', label = 'Font', help = 'Font for the name and HP%. Click for the next font, right-click for the previous.'},
         {t = 'num', k = 'font_size', label = 'Font size', min = 6, max = 30, step = 1, help = 'Size of the name and HP% text.'},
         {t = 'bool', k = 'show_target', label = "Show who it's targeting", help = "Name of whoever the monster is attacking, at the right end of the bar."},
@@ -168,11 +169,13 @@ local TABS = {
          help = 'Forget which settings you changed here, so job profiles can change all of them again.'},
     }},
     {name = 'Target colors', s = 'bar_colors', apply = 'live', rows = {
-        {t = 'bool', k = 'enabled', label = 'Color bars by target type', help = "On: the bar's color shows what you're looking at. Off: each bar uses its own Bar color."},
-        {t = 'color', k = 'enemy', label = 'Enemies', help = 'Bar color for monsters. Click for the next color, right-click for the previous one.'},
-        {t = 'color', k = 'npc', label = 'NPCs', help = 'Bar color for NPCs, doors and other objects.'},
-        {t = 'color', k = 'player', label = 'Players', help = 'Bar color for players and trusts.'},
-        {t = 'color', k = 'pet', label = 'Pets', help = 'Bar color for pets (avatars, wyverns, automatons, jugs, charmed, luopans) and the Pet bar.'},
+        {t = 'bool', k = 'enabled', label = 'Color names by target type', help = "On: the name's color shows what you're looking at. Off: names show claim, as in older versions."},
+        {t = 'bool', k = 'bar', label = 'Color the bar too', help = 'Also use these colors for the HP bar. Off: each bar keeps its own Bar color.'},
+        {t = 'bool', k = 'claim', label = 'Show claim on enemy names', help = 'Enemy names: yellow = unclaimed, red = claimed by your group, purple = claimed by others.'},
+        {t = 'color', k = 'enemy', label = 'Enemies', help = 'Name color for monsters. Click for the next color, right-click for the previous one.'},
+        {t = 'color', k = 'npc', label = 'NPCs', help = 'Name color for NPCs, doors and other objects.'},
+        {t = 'color', k = 'player', label = 'Players', help = 'Name color for players and trusts.'},
+        {t = 'color', k = 'pet', label = 'Pets', help = 'Name color for pets: avatars, wyverns, automatons, jugs, charmed pets and luopans.'},
         reset_colors({'enemy', 'npc', 'player', 'pet'}),
     }},
     {name = 'Final alert', s = 'bar_colors', apply = 'live', rows = {
@@ -215,7 +218,7 @@ local TABS = {
     {name = 'Pet bar', s = 'pet_bar', rows = {
         {t = 'bool', k = 'show', label = 'Show', help = "Your pet's HP / MP / TP bar."},
         {t = 'num', k = 'width', label = 'Width', min = 80, max = 800, step = 10, help = 'Bar width in pixels.'},
-        {t = 'color', k = 'color', label = 'Bar color', help = 'Color of the HP fill. Only used when "Color bars by target type" is off (Target colors tab).'},
+        {t = 'color', k = 'color', label = 'Bar color', help = 'Color of the HP fill. Not used while "Color the bar too" is on (Target colors tab).'},
         {t = 'font', k = 'font', label = 'Font', help = "Font for the pet's name."},
         {t = 'num', k = 'font_size', label = 'Font size', min = 6, max = 30, step = 1, help = "Size of the pet's name."},
         {t = 'font', k = 'info_font', label = 'Info font', help = 'Font for the MP / TP line.'},

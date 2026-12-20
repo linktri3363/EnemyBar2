@@ -1,22 +1,24 @@
 --[[
-    Bar colors for EnemyBar2.
+    Target and move colors for EnemyBar2.
 
-    The HP bar's color says what you're looking at:
+    The color of the target's name says what you're looking at:
         enemy = red-orange, NPC = green, player = white, pet = blue
+    The HP bar keeps its own "Bar color" unless bar_colors.bar is on.
     and the color of a move's name (on the bar and in the final alert) says what kind it is:
         TP move and SP ability = yellow, magic = purple
 
     Settings: settings.bar_colors (the Target colors and Final alert tabs in //eb config, or //eb colors).
-    With bar_colors.enabled off, every bar goes back to its own "Bar color".
+    With bar_colors.claim on, enemy names show who has claim instead of the enemy color.
+    With bar_colors.enabled off, names go back to EB2's original claim-based colors.
 ]]
 
 BarColors = {}
 
 BarColors.DEFAULTS = {
-    enemy  = {alpha = 255, red = 255, green = 85,  blue = 30},
-    npc    = {alpha = 255, red = 0,   green = 150, blue = 50},
+    enemy  = {alpha = 255, red = 255, green = 110, blue = 60},
+    npc    = {alpha = 255, red = 110, green = 220, blue = 110},
     player = {alpha = 255, red = 235, green = 235, blue = 235},
-    pet    = {alpha = 255, red = 40,  green = 90,  blue = 220},
+    pet    = {alpha = 255, red = 100, green = 170, blue = 255},
     tp     = {alpha = 255, red = 255, green = 225, blue = 60},
     magic  = {alpha = 255, red = 190, green = 120, blue = 255},
     sp     = {alpha = 255, red = 255, green = 225, blue = 60},   -- SP ability countdown
@@ -64,17 +66,39 @@ function BarColors.classify(mob)
     return 'npc'
 end
 
+-- The name color for a mob, or nil to use the original claim-based colors
+function BarColors.name(mob)
+    local c = cfg()
+    if c and c.enabled == false then return nil end
+    local kind = BarColors.classify(mob)
+    if kind == 'enemy' and c and c.claim then return nil end
+    return BarColors.get(kind)
+end
+
+-- The first version (2.18) colored the bar, with darker defaults that are hard to read as text.
+-- Once: swap any color still at its old default for the new one.
+local OLD = {enemy = {255, 85, 30}, npc = {0, 150, 50}, pet = {40, 90, 220}}
+function BarColors.migrate()
+    local c = cfg()
+    if not c or c.version then return end
+    for k, o in pairs(OLD) do
+        if c[k].red == o[1] and c[k].green == o[2] and c[k].blue == o[3] then BarColors.reset({k}) end
+    end
+    c.version = 2
+    settings:save()
+end
+
 -- The fill color for a mob, or nil to use the bar's own color
 function BarColors.fill(mob) return BarColors.fillKind(BarColors.classify(mob)) end
 
 function BarColors.fillKind(kind)
     local c = cfg()
-    if c and c.enabled == false then return nil end
+    if not c or c.enabled == false or not c.bar then return nil end
     return BarColors.get(kind)
 end
 
 -- ---------------------------------------------------------------------------
--- Commands: //eb colors [on|off|reset] | <enemy|npc|player|pet|tp|sp|magic|critical|interrupt> <R G B|reset>
+-- Commands: //eb colors [on|off|reset] | bar [on|off] | claim [on|off] | <enemy|npc|player|pet|tp|sp|magic|critical|interrupt> <R G B|reset>
 -- ---------------------------------------------------------------------------
 local function say(s) windower.add_to_chat(207, 'EnemyBar: ' .. s) end
 local function copy(c) return {alpha = c.alpha, red = c.red, green = c.green, blue = c.blue} end
@@ -95,13 +119,19 @@ function BarColors:handleCommand(args)
             local v = self.get(k)
             windower.add_to_chat(207, ('  %s: %d %d %d'):format(k, v.red, v.green, v.blue))
         end
-        windower.add_to_chat(207, '  //eb colors on|off|reset, or //eb colors <enemy|npc|player|pet|tp|sp|magic|critical|interrupt> <R G B|reset>')
+        windower.add_to_chat(207, '  color the bar too: ' .. (c.bar and 'on' or 'off') .. ', claim on enemy names: ' .. (c.claim and 'on' or 'off'))
+        windower.add_to_chat(207, '  //eb colors on|off|reset, //eb colors bar|claim on|off, or //eb colors <enemy|npc|player|pet|tp|sp|magic|critical|interrupt> <R G B|reset>')
         return
     elseif sub == 'on' or sub == 'off' then
         c.enabled = sub == 'on'
-        say(c.enabled and 'bars are colored by target type.' or 'each bar uses its own color.')
+        say(c.enabled and 'names are colored by target type.' or 'names use the claim colors.')
+    elseif sub == 'bar' or sub == 'claim' then
+        local v = args[2] and args[2]:lower()
+        if v == 'on' or v == 'off' then c[sub] = v == 'on' else c[sub] = not c[sub] end
+        if sub == 'bar' then say(c.bar and 'the bar is colored by target type too.' or 'each bar uses its own color.')
+        else say(c.claim and 'enemy names show claim.' or 'enemy names use the enemy color.') end
     elseif sub == 'reset' then
-        c.enabled = true
+        c.enabled, c.bar, c.claim = true, false, false
         self.reset()
         say('colors are back to the defaults.')
     elseif self.DEFAULTS[kind] then

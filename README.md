@@ -1,6 +1,6 @@
 # EnemyBar2 (EnemyBar Enhanced)
 
-**Version 2.19.0** · Windower 4 addon for Final Fantasy XI
+**Version 2.20.0** · Windower 4 addon for Final Fantasy XI
 
 HP bars for your target, subtarget, focus target, pet and everything that's attacking your party, with warnings
 for enemy TP moves and spells, debuff timers, a damage meter and more. Every part can be moved, restyled or
@@ -31,7 +31,7 @@ EB2 includes these addons, so unload the old ones to avoid seeing everything twi
 - **Target/Subtarget/Focus Target Bars** - Visual HP bars with enhanced information
 - **Smart Aggro List** - Intelligent threat-based enemy filtering 
 - **HP Prediction System** - Death countdown timers based on damage trends
-- **Target colors** - The bar's color shows what you're looking at: enemy red-orange, NPC green, player white, pet blue ([details](#colors))
+- **Target colors** - The name's color shows what you're looking at: enemy red-orange, NPC green, player white, pet blue ([details](#colors))
 - **Final alert** - Enemy TP moves, SP abilities and spells by name, with a countdown bar that learns casting times, a flash, sounds and an SP countdown ([details](#final-alert))
 - **Pet bar** - Your pet's HP, with TP and MP under it
 - **pDIF** - Whether your melee hits are at the damage cap, with an optional GearSwap PDL swap
@@ -97,30 +97,33 @@ Job-profile switching, the kill timer and the alert toggles are now remembered b
 
 ## Colors
 
-The HP bar's color tells you what you're looking at, on the target, subtarget, focus target and aggro bars:
+The color of the target's name tells you what you're looking at, on the target, subtarget, focus target and aggro bars:
 
 | Target | Color |
 | --- | --- |
 | Enemies | Red-orange |
 | NPCs, doors and other objects | Green |
 | Players and trusts | White |
-| Pets: avatars, wyverns, automatons, jug and charmed pets, luopans (and the Pet bar) | Blue |
+| Pets: avatars, wyverns, automatons, jug and charmed pets, luopans | Blue |
 
 Enemy move names have colors too: **TP moves** and **SP abilities** are yellow, and **magic** is purple.
 
-Change any of them in `//eb config`: **Target colors** for the bars, **Final alert** for the moves. To give each bar
-one fixed color instead, turn off **Color bars by target type** and pick each bar's own **Bar color** on its tab.
+Change any of them in `//eb config`: **Target colors** for the names, **Final alert** for the moves. The HP bar
+keeps its own **Bar color** (set on each bar's tab). To color the bar by target type as well, turn on **Color the bar too**.
 
 ```
 //eb colors                          - Show the current colors
-//eb colors on / off                 - Color bars by target type, or use each bar's own color
+//eb colors on / off                 - Color names by target type, or go back to the claim colors
+//eb colors bar on / off             - Color the HP bar too (default off)
+//eb colors claim on / off           - Enemy names show claim instead (default off)
 //eb colors <kind> <R G B>           - Change one, 0-255 each, e.g. //eb colors npc 0 200 80
 //eb colors <kind> reset             - Put one back to its default
-//eb colors reset                    - Put them all back and turn coloring on
+//eb colors reset                    - Put everything on this list back to its default
      Kinds: enemy npc player pet tp sp magic critical interrupt
 ```
 
-The color of the **name text** still shows claim: for example yellow for unclaimed, and red for claimed by you or your party.
+With **Show claim on enemy names** on, enemy names are yellow when unclaimed, red when claimed by you or your group, and
+purple when claimed by someone else. Other names keep their target color. Defeated targets are always grey.
 
 ## Final alert
 
@@ -212,7 +215,7 @@ time limit, and **Test** buttons that show a sample on your current target. Each
 | `x`, `y` | number | Screen position |
 | `prediction_x` | number | Death prediction position, in pixels from the bar's left edge (default: centered). Or drag it sideways in `//eb setup` |
 | `font` | font name | |
-| `color` | R G B [alpha] | 0-255 each, e.g. `//eb set color t 255 0 0`. Only used with `//eb colors off` |
+| `color` | R G B [alpha] | 0-255 each, e.g. `//eb set color t 255 0 0`. Not used with `//eb colors bar on` |
 | `count`, `stack_padding` (`padding`), `stack_dir` (`dir`) | number / up or down | Aggro bars only |
 
 Examples: `//eb set dist t on`, `//eb set width aggro 400`, `//eb set count a 4`.
@@ -750,7 +753,12 @@ enemybar2/
 
 ## Version History
 
-### v2.19 (Current)
+### v2.20 (Current)
+- Target colors now apply to the name only, and the HP bar keeps its own color. `//eb colors bar on` colors the bar too.
+- Enemy names use the enemy color instead of claim colors. `//eb colors claim on` brings claim back.
+- Brighter default green, blue and red-orange, so the names are easier to read.
+
+### v2.19
 - Countdown bar for enemy spells and TP moves, above the HP bar with the seconds left. It learns each enemy's real casting times. `//eb cast`, or the Final alert tab.
 - An alert for a cast longer than the time limit now stays until the spell should land.
 - Fixed: alerts for some enemies (those with high IDs, and humanoids using weapon skills) stayed up after the move landed.
