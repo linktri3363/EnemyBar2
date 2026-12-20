@@ -1,6 +1,6 @@
 # EnemyBar2 (EnemyBar Enhanced)
 
-**Version 2.20.0** · Windower 4 addon for Final Fantasy XI
+**Version 2.21.0** · Windower 4 addon for Final Fantasy XI
 
 HP bars for your target, subtarget, focus target, pet and everything that's attacking your party, with warnings
 for enemy TP moves and spells, debuff timers, a damage meter and more. Every part can be moved, restyled or
@@ -31,7 +31,7 @@ EB2 includes these addons, so unload the old ones to avoid seeing everything twi
 - **Target/Subtarget/Focus Target Bars** - Visual HP bars with enhanced information
 - **Smart Aggro List** - Intelligent threat-based enemy filtering 
 - **HP Prediction System** - Death countdown timers based on damage trends
-- **Target colors** - The name's color shows what you're looking at: enemy red-orange, NPC green, player white, pet blue ([details](#colors))
+- **Target colors** - The name's color shows what you're looking at: enemies by claim (yellow, red, purple), NPC green, player white, pet blue ([details](#colors))
 - **Final alert** - Enemy TP moves, SP abilities and spells by name, with a countdown bar that learns casting times, a flash, sounds and an SP countdown ([details](#final-alert))
 - **Pet bar** - Your pet's HP, with TP and MP under it
 - **pDIF** - Whether your melee hits are at the damage cap, with an optional GearSwap PDL swap
@@ -101,7 +101,9 @@ The color of the target's name tells you what you're looking at, on the target, 
 
 | Target | Color |
 | --- | --- |
-| Enemies | Red-orange |
+| Unclaimed enemies | Yellow |
+| Enemies claimed by you, your party or your alliance | Red |
+| Enemies claimed by anyone else | Purple |
 | NPCs, doors and other objects | Green |
 | Players and trusts | White |
 | Pets: avatars, wyverns, automatons, jug and charmed pets, luopans | Blue |
@@ -115,15 +117,14 @@ keeps its own **Bar color** (set on each bar's tab). To color the bar by target 
 //eb colors                          - Show the current colors
 //eb colors on / off                 - Color names by target type, or go back to the claim colors
 //eb colors bar on / off             - Color the HP bar too (default off)
-//eb colors claim on / off           - Enemy names show claim instead (default off)
+//eb colors claim on / off           - Enemy names show claim (default on). Off: one enemy color, red-orange
 //eb colors <kind> <R G B>           - Change one, 0-255 each, e.g. //eb colors npc 0 200 80
 //eb colors <kind> reset             - Put one back to its default
 //eb colors reset                    - Put everything on this list back to its default
-     Kinds: enemy npc player pet tp sp magic critical interrupt
+     Kinds: enemy npc player pet unclaimed claimed others tp sp magic critical interrupt
 ```
 
-With **Show claim on enemy names** on, enemy names are yellow when unclaimed, red when claimed by you or your group, and
-purple when claimed by someone else. Other names keep their target color. Defeated targets are always grey.
+Defeated targets are always grey.
 
 ## Final alert
 
@@ -753,7 +754,13 @@ enemybar2/
 
 ## Version History
 
-### v2.20 (Current)
+### v2.21 (Current)
+- Enemy names show claim by default: yellow = unclaimed, red = you, your party or alliance, purple = anyone else. Each has its own color setting.
+- Alliance claims show as yours even when aggro tracking leaves out parties 2 and 3.
+- The target bar is orange on every job. Job profiles no longer change its color.
+- Fixed: the target bar could turn from orange to red after logging in or switching characters, because re-reading the settings overwrote the job profile's color.
+
+### v2.20
 - Target colors now apply to the name only, and the HP bar keeps its own color. `//eb colors bar on` colors the bar too.
 - Enemy names use the enemy color instead of claim colors. `//eb colors claim on` brings claim back.
 - Brighter default green, blue and red-orange, so the names are easier to read.

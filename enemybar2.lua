@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.20.0'
+_addon.version = '2.21.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -94,8 +94,7 @@ function ProfileManager:initializeProfiles()
                     show_prediction = true,
                     show_kill_timer = false,
                     width = 600,
-                    font_size = 12,
-                    color = {alpha=255, red=200, green=100, blue=100}
+                    font_size = 12
                 },
                 aggro_bar = {
                     count = 8,
@@ -135,8 +134,7 @@ function ProfileManager:initializeProfiles()
                     show_debuff = false,
                     show_dist = true,
                     show_prediction = true,
-                    show_kill_timer = true,
-                    color = {alpha=255, red=100, green=200, blue=100}
+                    show_kill_timer = true
                 },
                 aggro_bar = {
                     count = 4,
@@ -170,8 +168,7 @@ function ProfileManager:initializeProfiles()
                     show_dist = false,
                     show_prediction = true,
                     show_kill_timer = true,
-                    width = 800,
-                    color = {alpha=255, red=255, green=150, blue=100}
+                    width = 800
                 },
                 aggro_bar = {
                     count = 6,
@@ -753,7 +750,8 @@ function ProfileManager:applyProfile(profile_name)
                 -- Never override whether a bar is shown: that's the player's
                 -- choice (//eb set show <bar> on/off) and must survive job changes
                 if setting ~= 'show' and not custom[bar_type .. '.' .. setting] then
-                    settings[bar_type][setting] = value
+                    -- Copy tables: sharing them lets a settings reload write into the profile itself
+                    settings[bar_type][setting] = type(value) == 'table' and table.copy(value) or value
                 end
             end
         end
@@ -1056,7 +1054,7 @@ function EnemyBar:showHelp()
         '17. config (or ui) - Settings window for every component',
         '18. button [lock/unlock/reset] - Show/hide the EB2 button (opens the settings); lock or move it back',
         '19. ody/odyssey [help] - Odyssey panel in Rabao and Sheol: segments, moglophones, amps, target resistances',
-        '20. colors [on/off/reset] or colors <enemy/npc/player/pet/tp/sp/magic/critical/interrupt> <R G B> - Bar and move colors',
+        '20. colors [on/off/reset] or colors <enemy/npc/player/pet/unclaimed/claimed/others/tp/sp/magic/critical/interrupt> <R G B> - Bar and move colors',
         '21. cast [on/off], cast learn [on/off], cast list [enemy], cast forget <enemy/all> - Cast countdown bar and learned times',
         '',
         'Modules:',
@@ -1543,7 +1541,7 @@ ProfileManager:initializeProfiles()
 local defaults = {
     target_bar = {
         pos={x=650,y=750}, width=600,
-        color={alpha=255,red=255,green=0,blue=0},
+        color=BarColors.TARGET_BAR,
         font='Arial', font_size=14,
         show=true, show_target=false, show_target_icon=false,
         show_action=false, show_dist=false, show_debuff=false, 
@@ -1579,10 +1577,11 @@ local defaults = {
     },
     tracking = {alliance=true, pets=true, outside=false},
     bar_colors = {                      -- barcolors.lua; names colored by target type
-        enabled=true, bar=false, claim=false,   -- bar: color the HP bar too; claim: enemy names show claim
+        enabled=true, bar=false, claim=true,    -- bar: color the HP bar too; claim: enemy names show claim
         enemy=BarColors.DEFAULTS.enemy, npc=BarColors.DEFAULTS.npc,
         player=BarColors.DEFAULTS.player, pet=BarColors.DEFAULTS.pet,
         tp=BarColors.DEFAULTS.tp, magic=BarColors.DEFAULTS.magic,
+        unclaimed=BarColors.DEFAULTS.unclaimed, claimed=BarColors.DEFAULTS.claimed, others=BarColors.DEFAULTS.others,
         sp=BarColors.DEFAULTS.sp, critical=BarColors.DEFAULTS.critical, interrupt=BarColors.DEFAULTS.interrupt
     },
     debuffs = {
@@ -1691,6 +1690,7 @@ if not settings.general.alerts_v then   -- (alerts_v: set here once, not a defau
 end
 BarColors.migrate()
 config.register(settings, function()
+    BarColors.migrate()     -- each character has its own saved settings
     tracking_settings.alliance = settings.tracking.alliance
     tracking_settings.pets     = settings.tracking.pets
     tracking_settings.outside  = settings.tracking.outside

@@ -47,6 +47,7 @@ local COLORS = {
     {'Grey', 120, 120, 130}, {'White', 235, 235, 235},
     {'Red-orange', 255, 85, 30}, {'Yellow', 255, 225, 60}, {'Violet', 190, 120, 255}, {'Mint', 150, 255, 150},
     {'Coral', 255, 110, 60}, {'Light green', 110, 220, 110}, {'Light blue', 100, 170, 255},
+    {'Light orange', 255, 150, 100}, {'Ruby', 255, 0, 100},
 }
 
 --------------------------------------------------------------------------------------------------
@@ -171,12 +172,15 @@ local TABS = {
     {name = 'Target colors', s = 'bar_colors', apply = 'live', rows = {
         {t = 'bool', k = 'enabled', label = 'Color names by target type', help = "On: the name's color shows what you're looking at. Off: names show claim, as in older versions."},
         {t = 'bool', k = 'bar', label = 'Color the bar too', help = 'Also use these colors for the HP bar. Off: each bar keeps its own Bar color.'},
-        {t = 'bool', k = 'claim', label = 'Show claim on enemy names', help = 'Enemy names: yellow = unclaimed, red = claimed by your group, purple = claimed by others.'},
-        {t = 'color', k = 'enemy', label = 'Enemies', help = 'Name color for monsters. Click for the next color, right-click for the previous one.'},
+        {t = 'bool', k = 'claim', label = 'Show claim on enemy names', help = 'Use the three claim colors below for enemies. Off: every enemy uses the Enemies color.'},
+        {t = 'color', k = 'unclaimed', label = 'Unclaimed enemies', help = 'Name color when nobody has claim.'},
+        {t = 'color', k = 'claimed', label = 'Claimed by us', help = 'Name color when you, your party or your alliance has claim.'},
+        {t = 'color', k = 'others', label = 'Claimed by others', help = 'Name color when someone outside your party and alliance has claim.'},
+        {t = 'color', k = 'enemy', label = 'Enemies (claim off)', help = 'Name color for monsters when claim colors are off, and for the bar if it is colored too. Click for the next color, right-click for the previous one.'},
         {t = 'color', k = 'npc', label = 'NPCs', help = 'Name color for NPCs, doors and other objects.'},
         {t = 'color', k = 'player', label = 'Players', help = 'Name color for players and trusts.'},
         {t = 'color', k = 'pet', label = 'Pets', help = 'Name color for pets: avatars, wyverns, automatons, jugs, charmed pets and luopans.'},
-        reset_colors({'enemy', 'npc', 'player', 'pet'}),
+        reset_colors({'enemy', 'npc', 'player', 'pet', 'unclaimed', 'claimed', 'others'}),
     }},
     {name = 'Final alert', s = 'bar_colors', apply = 'live', rows = {
         alert_bool('Final alert', 'enabled', 'alerts', "Show a monster's TP move or spell on its bar until it lands or is interrupted. Each bar also has its own switch on its tab."),
