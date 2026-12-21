@@ -439,17 +439,22 @@ end
 bars.PARTS = {'alert', 'action', 'sp'}
 
 -- Where a part sits on its bar: alert = top-left of the countdown strip, action = its right edge,
--- sp = just under the bar's right end
+-- sp = just under the bar's left end (open space; past the right end it got lost among other text)
 local function coupled_spot(bar, part)
     local x, y = bar.x or 0, bar.y or 0
     if part == 'alert' then return x + 1, y - CAST_HEIGHT - 1 end
     if part == 'action' then return x + bar.width - math.floor(bar.width/100), y - bar.font_size + 2 end
-    return x + bar.width + 24, y + bar.font_size + 4
+    return x + math.floor(bar.width/100), y + BAR_HEIGHT + 4
 end
 
 function bars.part_pos(bar, part)
     local cfg = bar.cfg or {}
     local p = cfg[part .. '_pos']
+    -- v2.22.0 put the SP timer past the bar's right end, where it was hard to see: if it's still
+    -- exactly there (never dragged), use the new spot under the bar
+    if part == 'sp' and type(p) == 'table' and p.x == (bar.x or 0) + bar.width + 24 and p.y == (bar.y or 0) + bar.font_size + 4 then
+        p = nil
+    end
     if type(p) ~= 'table' or not p.x then
         local px, py = coupled_spot(bar, part)
         p = {x = math.floor(px), y = math.floor(py)}

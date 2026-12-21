@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.22.0'
+_addon.version = '2.22.1'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
