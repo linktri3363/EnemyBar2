@@ -38,7 +38,6 @@ function bars.new(bar_settings)
             show_dist = bar_settings.show_dist or false,
             show_target = bar_settings.show_target or false,
             show_target_icon = bar_settings.show_target_icon or false,
-            show_action = bar_settings.show_action or false,
             show_debuff = bar_settings.show_debuff or false,
             show_prediction = bar_settings.show_prediction ~= false,
             -- Death prediction x position (pixels from the bar's left edge; nil = centered)
@@ -53,7 +52,6 @@ function bars.new(bar_settings)
             -- Parts that can leave the bar ("coupled" off = their own spot, dragged in setup mode)
             cfg = bar_settings,
             alert_coupled = bar_settings.alert_coupled ~= false,
-            action_coupled = bar_settings.action_coupled ~= false,
             sp_coupled = bar_settings.sp_coupled ~= false,
             
             -- State tracking
@@ -85,7 +83,7 @@ function bars.destroy(bar)
         -- Destroy all UI elements
         local elements = {
             'target_indicator_image', 'left_cap_image', 'background_body_image',
-            'foreground_body_image', 'right_cap_image', 'name_text', 'action_text',
+            'foreground_body_image', 'right_cap_image', 'name_text',
             'attention_arrow_image', 'target_name_text', 'distance_text',
             'target_status_image', 'prediction_text', 'threat_indicator_image',
             'kill_timer_text', 'chain_saver_indicator', 'alert_overlay',
@@ -128,7 +126,6 @@ function bars.initialize(bar)
         
         -- Text elements
         bar.name_text = bars.createNameText(bar)
-        bar.action_text = bars.createActionText(bar)
         bar.target_name_text = bars.createTargetNameText(bar)
         bar.distance_text = bars.createDistanceText(bar)
         bar.prediction_text = bars.createPredictionText(bar)
@@ -213,19 +210,6 @@ function bars.createSPText(bar)
             stroke = {width=2, alpha=180, red=50, green=50, blue=50}
         },
         flags = {bold=true, draggable=false},
-        bg = {visible=false}
-    })
-end
-
-function bars.createActionText(bar)
-    return texts.new('${action|(Action)}', {
-        pos = {x=0, y=0},
-        text = {
-            size = bar.font_size * FONT_SIZE_MULTIPLIER,
-            font = bar.font,
-            stroke = {width=2, alpha=180, red=50, green=50, blue=50}
-        },
-        flags = {bold=true, draggable=false, right=true},
         bg = {visible=false}
     })
 end
@@ -398,7 +382,6 @@ function bars.move(bar, x, y)
         -- Position text elements
         local text_y_offset = 3 + (14 - bar.font_size) / 4
         if bar.name_text then bar.name_text:pos(x + math.floor(bar.width/100), y + text_y_offset) end
-        if bar.action_text then bar.action_text:pos(-(bars.x_res - (x + bar.width - math.floor(bar.width/100))), y - bar.font_size + 2) end
         
         -- Position target elements
         if bar.attention_arrow_image then bar.attention_arrow_image:pos(x + bar.width + 8, y) end
@@ -432,18 +415,17 @@ function bars.move(bar, x, y)
 end
 
 -- ---------------------------------------------------------------------------
--- Parts that can leave their bar: 'alert' (Final alert: move name + countdown strip), 'action'
--- (the current action name) and 'sp' (SP ability timer). Each has <part>_coupled and <part>_pos
+-- Parts that can leave their bar: 'alert' (Final alert: move name + countdown strip) and 'sp'
+-- (SP ability timer). Each has <part>_coupled and <part>_pos
 -- in the bar's settings. The alert's flash stays behind the bar it's about.
 -- ---------------------------------------------------------------------------
-bars.PARTS = {'alert', 'action', 'sp'}
+bars.PARTS = {'alert', 'sp'}
 
--- Where a part sits on its bar: alert = top-left of the countdown strip, action = its right edge,
+-- Where a part sits on its bar: alert = top-left of the countdown strip,
 -- sp = just under the bar's left end (open space; past the right end it got lost among other text)
 local function coupled_spot(bar, part)
     local x, y = bar.x or 0, bar.y or 0
     if part == 'alert' then return x + 1, y - CAST_HEIGHT - 1 end
-    if part == 'action' then return x + bar.width - math.floor(bar.width/100), y - bar.font_size + 2 end
     return x + math.floor(bar.width/100), y + BAR_HEIGHT + 4
 end
 
@@ -470,10 +452,6 @@ function bars.place_parts(bar)
         if bar.cast_fill then bar.cast_fill:pos(ax, ay) end
         if bar.alert_text then bar.alert_text:pos(ax + math.floor(bar.width/2) - 31, ay + CAST_HEIGHT + 2) end
     end
-    if not bar.action_coupled and bar.action_text then
-        local ax, ay = bars.part_pos(bar, 'action')
-        bar.action_text:pos(-(bars.x_res - ax), ay)
-    end
     if bar.sp_text then
         if bar.sp_coupled then
             bar.sp_text:hide()
@@ -489,7 +467,7 @@ function bars.part_handle(bar, part)
     h.x, h.y = bars.part_pos(bar, part)
     function h:hover(mx, my)
         local b = self.bar
-        local list = part == 'alert' and {b.alert_text, b.cast_track} or {part == 'action' and b.action_text or b.sp_text}
+        local list = part == 'alert' and {b.alert_text, b.cast_track} or {b.sp_text}
         for _, e in ipairs(list) do
             if e and e:visible() and e:hover(mx, my) then return true end
         end
@@ -554,7 +532,7 @@ function bars.hide(bar)
         local elements = {
             'distance_text', 'target_indicator_image', 'left_cap_image',
             'background_body_image', 'foreground_body_image', 'right_cap_image',
-            'name_text', 'action_text', 'attention_arrow_image', 'target_name_text',
+            'name_text', 'attention_arrow_image', 'target_name_text',
             'target_status_image', 'prediction_text', 'threat_indicator_image',
             'kill_timer_text', 'chain_saver_indicator', 'alert_overlay',
             'alert_text', 'critical_flash', 'cast_track', 'cast_fill', 'sp_text'
@@ -897,32 +875,6 @@ function bars.hide_all_alerts(bar)
     if bar.critical_flash then bar.critical_flash:hide() end
 end
 
--- Update action display with enhanced formatting
-function bars.update_action(bar, action_data, debug)
-    if not bar or not bar.action_text then return end
-    
-    local success, err = pcall(function()
-        if action_data and bar.show_action then
-            local action_name = action_data.ability and 
-                               (action_data.ability.name or action_data.ability.en) or "Unknown"
-            
-            -- Yellow for TP moves, purple for magic; dangerous ones also get a warning sign
-            local c = BarColors.get(action_data.kind == 'magic' and 'magic' or 'tp')
-            bar.action_text:color(c.red, c.green, c.blue)
-            if action_data.is_dangerous then action_name = "⚠ " .. action_name end
-            
-            bar.action_text.action = action_name
-            bar.action_text:show()
-        else
-            bar.action_text:hide()
-        end
-    end)
-    
-    if not success then
-        windower.add_to_chat(123, 'Bars: Error updating action - ' .. tostring(err))
-    end
-end
-
 -- Update enmity display
 function bars.update_enmity(bar, name, color)
     if not bar then return end
@@ -1001,7 +953,7 @@ function bars.hover(bar, x, y)
             bar.foreground_body_image, bar.background_body_image,
             bar.left_cap_image, bar.right_cap_image,
             bar.distance_text, bar.target_indicator_image,
-            bar.name_text, bar.action_text,
+            bar.name_text,
             bar.attention_arrow_image, bar.target_name_text,
             bar.target_status_image, bar.prediction_text,
             bar.threat_indicator_image, bar.kill_timer_text,
@@ -1091,7 +1043,6 @@ function bars.get_state(bar)
         show_flags = {
             dist = bar.show_dist,
             target = bar.show_target,
-            action = bar.show_action,
             debuff = bar.show_debuff,
             prediction = bar.show_prediction,
             kill_timer = bar.show_kill_timer,

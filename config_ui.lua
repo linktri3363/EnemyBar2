@@ -60,7 +60,6 @@ local COLORS = {
 -- Parts that can leave their bar (target, subtarget and focus target tabs)
 local COUPLE_ROWS = {
     {t = 'bool', k = 'alert_coupled', label = 'Final alert on bar', help = "On: the move name and countdown sit on the bar. Off: their own spot - drag them in //eb setup."},
-    {t = 'bool', k = 'action_coupled', label = 'Action on bar', help = "On: the current action name sits above the bar's right end. Off: its own spot - drag it in //eb setup."},
     {t = 'bool', k = 'sp_coupled', label = 'SP timer on bar', help = "On: the SP ability timer follows the HP%. Off: its own spot - drag it in //eb setup."},
 }
 
@@ -73,7 +72,6 @@ local function bar_rows(extra)
         {t = 'num', k = 'font_size', label = 'Font size', min = 6, max = 30, step = 1, help = 'Size of the name and HP% text.'},
         {t = 'bool', k = 'show_target', label = "Show who it's targeting", help = "Name of whoever the monster is attacking, at the right end of the bar."},
         {t = 'bool', k = 'show_target_icon', label = 'Target indicator icon', help = 'Small arrow icon next to the targeted name.'},
-        {t = 'bool', k = 'show_action', label = 'Show what it is doing', help = "The monster's current TP move or spell (Meteor, etc.)."},
         {t = 'bool', k = 'show_dist', label = 'Distance', help = 'Distance to the monster in yalms, left of the bar.'},
         {t = 'bool', k = 'show_debuff', label = 'Status icons', help = 'Sleep / bind / petrify / terror icons on the bar.'},
         {t = 'bool', k = 'show_prediction', label = 'Death countdown', help = 'Seconds until the monster dies, worked out from how fast its HP is falling.'},

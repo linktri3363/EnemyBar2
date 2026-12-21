@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.22.1'
+_addon.version = '2.23.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -89,7 +89,6 @@ function ProfileManager:initializeProfiles()
                 target_bar = {
                     show_target = true,
                     show_debuff = true,
-                    show_action = true,
                     show_dist = true,
                     show_prediction = true,
                     show_kill_timer = false,
@@ -100,7 +99,6 @@ function ProfileManager:initializeProfiles()
                     count = 8,
                     show_target = true,
                     show_debuff = true,
-                    show_action = true,
                     show_dist = true,
                     show_prediction = true,
                     show_kill_timer = false,
@@ -129,7 +127,6 @@ function ProfileManager:initializeProfiles()
             description = "Focused on party safety and dangerous enemy actions",
             settings = {
                 target_bar = {
-                    show_action = true,
                     show_target = true,
                     show_debuff = false,
                     show_dist = true,
@@ -138,14 +135,12 @@ function ProfileManager:initializeProfiles()
                 },
                 aggro_bar = {
                     count = 4,
-                    show_action = true,
                     show_target = true,
                     show_debuff = false,
                     show_prediction = true,
                     show_kill_timer = false
                 },
                 subtarget_bar = {
-                    show_action = true,
                     show_kill_timer = false
                 },
                 kill_timer = {
@@ -162,7 +157,6 @@ function ProfileManager:initializeProfiles()
             description = "Optimized for target efficiency and damage dealing",
             settings = {
                 target_bar = {
-                    show_action = false,
                     show_target = false,
                     show_debuff = true,
                     show_dist = false,
@@ -174,7 +168,6 @@ function ProfileManager:initializeProfiles()
                     count = 6,
                     show_target = false,
                     show_debuff = true,
-                    show_action = false,
                     show_prediction = true,
                     show_kill_timer = false
                 },
@@ -197,7 +190,6 @@ function ProfileManager:initializeProfiles()
             description = "Maximum battlefield awareness for support roles",
             settings = {
                 target_bar = {
-                    show_action = true,
                     show_target = true,
                     show_debuff = true,
                     show_dist = true,
@@ -207,14 +199,12 @@ function ProfileManager:initializeProfiles()
                 aggro_bar = {
                     count = 10,
                     show_target = true,
-                    show_action = true,
                     show_debuff = true,
                     show_dist = true,
                     show_prediction = true,
                     show_kill_timer = false
                 },
                 subtarget_bar = {
-                    show_action = true,
                     show_target = true,
                     show_prediction = true,
                     show_kill_timer = false
@@ -358,11 +348,6 @@ function EnemyBar:updateDemoBar(bar, show)
         -- Samples: target = enemy, subtarget = NPC, focus = player; magic on the target, a TP move on the rest
         bars.set_fill_color(bar, BarColors.fillKind(bar == self.bars.subtarget and 'npc'
             or bar == self.bars.focustarget and 'player' or 'enemy'))
-        if bar == self.bars.target then
-            bars.update_action(bar, {ability={name="Meteor"}, kind='magic', is_dangerous=true}, '')
-        else
-            bars.update_action(bar, {ability={name="Bomb Toss"}, kind='tp'}, '')
-        end
         bars.update_enmity(bar, "Party Member", {red=102, green=255, blue=255})
         bars.update_status(bar, {})
         bars.set_name_color(bar, BarColors.get(bar == self.bars.subtarget and 'npc'
@@ -401,8 +386,6 @@ function EnemyBar:updateLiveBar(bar, target, show, threat_data)
     bars.update_target(bar, target.name, hpp, dist, target_type, death_prediction, threat_score)
     bars.update_extras(bar, target)
 
-    local action = ActionTracker:getTrackedAction(target.id)
-    bars.update_action(bar, action, '')
 
     local enmity_data = self:getEnmityData(target)
     bars.update_enmity(bar, enmity_data.name, enmity_data.color)
@@ -1125,11 +1108,11 @@ end
 
 -- Settings that //eb set can change, by type. 'aggro' marks aggro-only settings.
 local SETTABLE = {
-    show = 'bool', show_target = 'bool', show_target_icon = 'bool', show_action = 'bool',
+    show = 'bool', show_target = 'bool', show_target_icon = 'bool',
     show_dist = 'bool', show_debuff = 'bool', show_prediction = 'bool',
     show_kill_timer = 'bool', show_alerts = 'bool',
     show_level = 'bool', show_job = 'bool', show_sp = 'bool', show_facing = 'bool',
-    alert_coupled = 'bool', action_coupled = 'bool', sp_coupled = 'bool',
+    alert_coupled = 'bool', sp_coupled = 'bool',
     width = 'number', font_size = 'number', x = 'number', y = 'number', prediction_x = 'number',
     font = 'string', color = 'color',
     count = 'aggro_number', stack_padding = 'aggro_number', stack_dir = 'aggro_dir',
@@ -1137,11 +1120,11 @@ local SETTABLE = {
 -- Short names: //eb set dist t on  ==  //eb set show_dist t on
 local SETTING_ALIASES = {
     target = 'show_target', icon = 'show_target_icon', target_icon = 'show_target_icon',
-    action = 'show_action', dist = 'show_dist', distance = 'show_dist', debuff = 'show_debuff',
+    dist = 'show_dist', distance = 'show_dist', debuff = 'show_debuff',
     prediction = 'show_prediction', killtimer = 'show_kill_timer', kill_timer = 'show_kill_timer',
     alerts = 'show_alerts', size = 'font_size',
     level = 'show_level', job = 'show_job', sp = 'show_sp', facing = 'show_facing',
-    alertonbar = 'alert_coupled', actiononbar = 'action_coupled', sponbar = 'sp_coupled', padding = 'stack_padding', dir = 'stack_dir',
+    alertonbar = 'alert_coupled', sponbar = 'sp_coupled', padding = 'stack_padding', dir = 'stack_dir',
 }
 
 function EnemyBar:showSetHelp()
@@ -1152,7 +1135,7 @@ function EnemyBar:showSetHelp()
     windower.add_to_chat(207, '  Settings: ' .. table.concat(names, ', '))
     windower.add_to_chat(207, '  On/off settings take on/off (or toggle); color takes R G B [alpha] (0-255)')
     windower.add_to_chat(207, '  Aggro only: count, stack_padding, stack_dir (up/down)')
-    windower.add_to_chat(207, '  Short names: dist, action, target, icon, debuff, prediction, killtimer, alerts, size, level, job, sp, facing, alertonbar, actiononbar, sponbar')
+    windower.add_to_chat(207, '  Short names: dist, target, icon, debuff, prediction, killtimer, alerts, size, level, job, sp, facing, alertonbar, sponbar')
 end
 
 function EnemyBar:setSetting(bar, setting, value, args)
@@ -1561,37 +1544,37 @@ local defaults = {
         color=BarColors.TARGET_BAR,
         font='Arial', font_size=14,
         show=true, show_target=false, show_target_icon=false,
-        show_action=false, show_dist=false, show_debuff=false, 
+        show_dist=false, show_debuff=false, 
         show_prediction=true, show_kill_timer=false, show_alerts=true,
         show_level=true, show_job=true, show_sp=true, show_facing=true,
-        alert_coupled=true, action_coupled=true, sp_coupled=true
+        alert_coupled=true, sp_coupled=true
     },
     subtarget_bar = {
         pos={x=680,y=700}, width=300,
         color={alpha=255,red=12,green=50,blue=101},
         font='Arial', font_size=12,
         show=true, show_target=false, show_target_icon=false,
-        show_action=false, show_dist=false, show_debuff=false, 
+        show_dist=false, show_debuff=false, 
         show_prediction=true, show_kill_timer=false, show_alerts=true,
         show_level=true, show_job=true, show_sp=true, show_facing=false,
-        alert_coupled=true, action_coupled=true, sp_coupled=true
+        alert_coupled=true, sp_coupled=true
     },
     focustarget_bar = {
         pos={x=680,y=670}, width=250,
         color={alpha=255,red=93,green=0,blue=255},
         font='Arial', font_size=12,
         show=true, show_target=false, show_target_icon=false,
-        show_action=false, show_dist=false, show_debuff=false, 
+        show_dist=false, show_debuff=false, 
         show_prediction=true, show_kill_timer=false, show_alerts=true,
         show_level=true, show_job=true, show_sp=true, show_facing=false,
-        alert_coupled=true, action_coupled=true, sp_coupled=true
+        alert_coupled=true, sp_coupled=true
     },
     aggro_bar = {
         pos={x=350,y=550}, width=180,
         color={alpha=255,red=0,green=150,blue=50},
         font='Arial', font_size=9,
         show=false, show_target=false, show_target_icon=false,
-        show_action=false, show_dist=false, show_debuff=false, 
+        show_dist=false, show_debuff=false, 
         show_prediction=true, show_kill_timer=false, show_alerts=true, show_level=true, show_job=true, show_sp=true, show_facing=false,
         count=6, stack_dir='down', stack_padding=27
     },

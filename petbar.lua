@@ -27,7 +27,7 @@ Pet = {
 local function bar_settings(cfg)
     -- Only the plain bar: no distance, target, action, kill timer or alert extras.
     return {pos = cfg.pos, width = cfg.width, color = cfg.color, font = cfg.font, font_size = cfg.font_size,
-        show_dist = false, show_target = false, show_target_icon = false, show_action = false, show_debuff = false,
+        show_dist = false, show_target = false, show_target_icon = false, show_debuff = false,
         show_kill_timer = false, show_alerts = false}
 end
 

@@ -211,7 +211,7 @@ time limit, and **Test** buttons that show a sample on your current target. Each
 | Setting | Value | Notes |
 | --- | --- | --- |
 | `show` | on/off/toggle | Show or hide the bar |
-| `show_dist` (`dist`), `show_action` (`action`), `show_target` (`target`), `show_target_icon` (`icon`), `show_debuff` (`debuff`), `show_prediction` (`prediction`), `show_kill_timer` (`killtimer`), `show_alerts` (`alerts`) | on/off/toggle | Optional parts of the bar |
+| `show_dist` (`dist`), `show_target` (`target`), `show_target_icon` (`icon`), `show_debuff` (`debuff`), `show_prediction` (`prediction`), `show_kill_timer` (`killtimer`), `show_alerts` (`alerts`) | on/off/toggle | Optional parts of the bar |
 | `width`, `font_size` (`size`) | number | |
 | `x`, `y` | number | Screen position |
 | `prediction_x` | number | Death prediction position, in pixels from the bar's left edge (default: centered). Or drag it sideways in `//eb setup` |
@@ -545,13 +545,12 @@ EB2's math never require changes to your lua.
 
 ## Moving parts off their bar
 
-On the target, subtarget and focus target bars, three parts can leave their bar and go wherever you like:
+On the target, subtarget and focus target bars, two parts can leave their bar and go wherever you like:
 
 - **Final alert**: the move name and its countdown strip (the flash stays behind the bar it's warning about)
-- **Action**: the current action name above the bar's right end
 - **SP timer**: the SP ability countdown (otherwise after the HP%)
 
-Turn off "Final alert on bar", "Action on bar" or "SP timer on bar" in that bar's tab of `//eb config` (or `//eb set alertonbar|actiononbar|sponbar <target|subtarget|focustarget|all> off`). The part starts exactly where it was; drag it in `//eb setup` (a sample Final alert shows there so you can grab it). Moving the bar afterwards leaves it where you put it.
+Turn off "Final alert on bar" or "SP timer on bar" in that bar's tab of `//eb config` (or `//eb set alertonbar|sponbar <target|subtarget|focustarget|all> off`). The part starts exactly where it was; drag it in `//eb setup` (a sample Final alert shows there so you can grab it). Moving the bar afterwards leaves it where you put it.
 
 ## Target extras
 
