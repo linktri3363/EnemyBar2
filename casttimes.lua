@@ -32,7 +32,7 @@ local SAVE_EVERY = 60
 
 -- Wall clock with fractions of a second
 local ok_socket, socket = pcall(require, 'socket')
-local gettime = ok_socket and type(socket) == 'table' and socket.gettime or os.clock
+local gettime = ok_socket and type(socket) == 'table' and type(socket.gettime) == 'function' and socket.gettime or os.clock
 function CastTimes.now() return gettime() end
 
 local function cfg() return settings and settings.general or {} end

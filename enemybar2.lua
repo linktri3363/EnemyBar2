@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.21.0'
+_addon.version = '2.22.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -369,6 +369,7 @@ function EnemyBar:updateDemoBar(bar, show)
             or bar == self.bars.focustarget and 'player' or 'enemy'))
         bars.update_kill_timer(bar, true)
         bars.update_alerts(bar, 12345)
+        bars.alert_sample(bar)
     else
         bars.hide(bar)
     end
@@ -1128,6 +1129,7 @@ local SETTABLE = {
     show_dist = 'bool', show_debuff = 'bool', show_prediction = 'bool',
     show_kill_timer = 'bool', show_alerts = 'bool',
     show_level = 'bool', show_job = 'bool', show_sp = 'bool', show_facing = 'bool',
+    alert_coupled = 'bool', action_coupled = 'bool', sp_coupled = 'bool',
     width = 'number', font_size = 'number', x = 'number', y = 'number', prediction_x = 'number',
     font = 'string', color = 'color',
     count = 'aggro_number', stack_padding = 'aggro_number', stack_dir = 'aggro_dir',
@@ -1138,7 +1140,8 @@ local SETTING_ALIASES = {
     action = 'show_action', dist = 'show_dist', distance = 'show_dist', debuff = 'show_debuff',
     prediction = 'show_prediction', killtimer = 'show_kill_timer', kill_timer = 'show_kill_timer',
     alerts = 'show_alerts', size = 'font_size',
-    level = 'show_level', job = 'show_job', sp = 'show_sp', facing = 'show_facing', padding = 'stack_padding', dir = 'stack_dir',
+    level = 'show_level', job = 'show_job', sp = 'show_sp', facing = 'show_facing',
+    alertonbar = 'alert_coupled', actiononbar = 'action_coupled', sponbar = 'sp_coupled', padding = 'stack_padding', dir = 'stack_dir',
 }
 
 function EnemyBar:showSetHelp()
@@ -1149,7 +1152,7 @@ function EnemyBar:showSetHelp()
     windower.add_to_chat(207, '  Settings: ' .. table.concat(names, ', '))
     windower.add_to_chat(207, '  On/off settings take on/off (or toggle); color takes R G B [alpha] (0-255)')
     windower.add_to_chat(207, '  Aggro only: count, stack_padding, stack_dir (up/down)')
-    windower.add_to_chat(207, '  Short names: dist, action, target, icon, debuff, prediction, killtimer, alerts, size, level, job, sp, facing')
+    windower.add_to_chat(207, '  Short names: dist, action, target, icon, debuff, prediction, killtimer, alerts, size, level, job, sp, facing, alertonbar, actiononbar, sponbar')
 end
 
 function EnemyBar:setSetting(bar, setting, value, args)
@@ -1463,6 +1466,20 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
             EnemyBar.bars.aggro
         }
         
+        -- Bar parts in their own spot (Final alert, current action, SP timer): before the bars and
+        -- modules, since they're small and may sit on top of either
+        for _, bar in ipairs({EnemyBar.bars.target, EnemyBar.bars.subtarget, EnemyBar.bars.focustarget}) do
+            for _, part in ipairs(bars.PARTS) do
+                if bar and bar[part .. '_coupled'] == false then
+                    local h = bars.part_handle(bar, part)
+                    if h:hover(x, y) then
+                        dragged = {module = h, x = x, y = y}
+                        return true
+                    end
+                end
+            end
+        end
+
         -- Modules first: the debuff icons sit on top of the target bar, so they
         -- must win the click (they only slide sideways along the bar)
         for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, OdysseyTarget, Odyssey, TargetInfo, Pdif, Pet, Points, Gil, Scoreboard}) do
@@ -1546,7 +1563,8 @@ local defaults = {
         show=true, show_target=false, show_target_icon=false,
         show_action=false, show_dist=false, show_debuff=false, 
         show_prediction=true, show_kill_timer=false, show_alerts=true,
-        show_level=true, show_job=true, show_sp=true, show_facing=true
+        show_level=true, show_job=true, show_sp=true, show_facing=true,
+        alert_coupled=true, action_coupled=true, sp_coupled=true
     },
     subtarget_bar = {
         pos={x=680,y=700}, width=300,
@@ -1555,7 +1573,8 @@ local defaults = {
         show=true, show_target=false, show_target_icon=false,
         show_action=false, show_dist=false, show_debuff=false, 
         show_prediction=true, show_kill_timer=false, show_alerts=true,
-        show_level=true, show_job=true, show_sp=true, show_facing=false
+        show_level=true, show_job=true, show_sp=true, show_facing=false,
+        alert_coupled=true, action_coupled=true, sp_coupled=true
     },
     focustarget_bar = {
         pos={x=680,y=670}, width=250,
@@ -1564,7 +1583,8 @@ local defaults = {
         show=true, show_target=false, show_target_icon=false,
         show_action=false, show_dist=false, show_debuff=false, 
         show_prediction=true, show_kill_timer=false, show_alerts=true,
-        show_level=true, show_job=true, show_sp=true, show_facing=false
+        show_level=true, show_job=true, show_sp=true, show_facing=false,
+        alert_coupled=true, action_coupled=true, sp_coupled=true
     },
     aggro_bar = {
         pos={x=350,y=550}, width=180,

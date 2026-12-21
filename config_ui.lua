@@ -57,6 +57,13 @@ local COLORS = {
 --   min/max/step for numbers; zero = text shown for 0 (e.g. 'auto'); opts for choices
 --   apply = 'bars' (default: rebuild bars/modules), 'tracking', 'live' (read live, just save)
 --------------------------------------------------------------------------------------------------
+-- Parts that can leave their bar (target, subtarget and focus target tabs)
+local COUPLE_ROWS = {
+    {t = 'bool', k = 'alert_coupled', label = 'Final alert on bar', help = "On: the move name and countdown sit on the bar. Off: their own spot - drag them in //eb setup."},
+    {t = 'bool', k = 'action_coupled', label = 'Action on bar', help = "On: the current action name sits above the bar's right end. Off: its own spot - drag it in //eb setup."},
+    {t = 'bool', k = 'sp_coupled', label = 'SP timer on bar', help = "On: the SP ability timer follows the HP%. Off: its own spot - drag it in //eb setup."},
+}
+
 local function bar_rows(extra)
     local rows = {
         {t = 'bool', k = 'show', label = 'Show', help = 'Show this bar at all.'},
@@ -211,9 +218,9 @@ local TABS = {
          help = 'Start learning from scratch. For one enemy: //eb cast forget <name>.'},
         reset_colors({'tp', 'sp', 'magic', 'critical', 'interrupt'}),
     }},
-    {name = 'Target bar', s = 'target_bar', rows = bar_rows()},
-    {name = 'Subtarget bar', s = 'subtarget_bar', rows = bar_rows()},
-    {name = 'Focus target', s = 'focustarget_bar', rows = bar_rows()},
+    {name = 'Target bar', s = 'target_bar', rows = bar_rows(COUPLE_ROWS)},
+    {name = 'Subtarget bar', s = 'subtarget_bar', rows = bar_rows(COUPLE_ROWS)},
+    {name = 'Focus target', s = 'focustarget_bar', rows = bar_rows(COUPLE_ROWS)},
     {name = 'Aggro list', s = 'aggro_bar', rows = bar_rows({
         {t = 'num', k = 'count', label = 'How many bars', min = 1, max = 12, step = 1, help = 'Most monsters shown in the aggro list.'},
         {t = 'choice', k = 'stack_dir', label = 'Stack direction', opts = {'down', 'up'}, help = 'Which way the list grows from the first bar.'},

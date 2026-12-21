@@ -543,6 +543,16 @@ It only adds pieces on top of the weapon skill set your lua already chose, only 
 the monster EB2 measured. Your own `//gs c` commands keep working. EB2 makes the decision, so improvements to
 EB2's math never require changes to your lua.
 
+## Moving parts off their bar
+
+On the target, subtarget and focus target bars, three parts can leave their bar and go wherever you like:
+
+- **Final alert**: the move name and its countdown strip (the flash stays behind the bar it's warning about)
+- **Action**: the current action name above the bar's right end
+- **SP timer**: the SP ability countdown (otherwise after the HP%)
+
+Turn off "Final alert on bar", "Action on bar" or "SP timer on bar" in that bar's tab of `//eb config` (or `//eb set alertonbar|actiononbar|sponbar <target|subtarget|focustarget|all> off`). The part starts exactly where it was; drag it in `//eb setup` (a sample Final alert shows there so you can grab it). Moving the bar afterwards leaves it where you put it.
+
 ## Target extras
 
 On the target, subtarget, focus target and aggro bars (each can be turned on or off per bar in `//eb config`, or with `//eb set <sp|job|level|facing> <target|subtarget|focustarget|aggro|all> on|off`):

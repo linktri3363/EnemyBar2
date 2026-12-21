@@ -50,6 +50,11 @@ function bars.new(bar_settings)
             show_job = bar_settings.show_job ~= false,
             show_sp = bar_settings.show_sp ~= false,
             show_facing = bar_settings.show_facing == true,
+            -- Parts that can leave the bar ("coupled" off = their own spot, dragged in setup mode)
+            cfg = bar_settings,
+            alert_coupled = bar_settings.alert_coupled ~= false,
+            action_coupled = bar_settings.action_coupled ~= false,
+            sp_coupled = bar_settings.sp_coupled ~= false,
             
             -- State tracking
             last_update = 0,
@@ -84,7 +89,7 @@ function bars.destroy(bar)
             'attention_arrow_image', 'target_name_text', 'distance_text',
             'target_status_image', 'prediction_text', 'threat_indicator_image',
             'kill_timer_text', 'chain_saver_indicator', 'alert_overlay',
-            'alert_text', 'critical_flash', 'cast_track', 'cast_fill'
+            'alert_text', 'critical_flash', 'cast_track', 'cast_fill', 'sp_text'
         }
         
         for _, element in ipairs(elements) do
@@ -129,6 +134,7 @@ function bars.initialize(bar)
         bar.prediction_text = bars.createPredictionText(bar)
         bar.kill_timer_text = bars.createKillTimerText(bar)
         bar.alert_text = bars.createAlertText(bar)
+        bar.sp_text = bars.createSPText(bar)
         
         -- Status and effect images
         bar.attention_arrow_image = bars.createAttentionArrow(bar)
@@ -193,6 +199,20 @@ function bars.createNameText(bar)
             stroke = {width=2, alpha=180, red=50, green=50, blue=50}
         },
         flags = {bold=true, draggable=false, italic=false},
+        bg = {visible=false}
+    })
+end
+
+-- The SP ability timer when it's in its own spot (otherwise it's part of the name line)
+function bars.createSPText(bar)
+    return texts.new('${sp|}', {
+        pos = {x=0, y=0},
+        text = {
+            size = bar.font_size,
+            font = bar.font,
+            stroke = {width=2, alpha=180, red=50, green=50, blue=50}
+        },
+        flags = {bold=true, draggable=false},
         bg = {visible=false}
     })
 end
@@ -401,10 +421,95 @@ function bars.move(bar, x, y)
         if bar.critical_flash then bar.critical_flash:pos(x - 10, y - 9) end
         if bar.cast_track then bar.cast_track:pos(x + 1, y - CAST_HEIGHT - 1) end
         if bar.cast_fill then bar.cast_fill:pos(x + 1, y - CAST_HEIGHT - 1) end
+
+        -- Uncoupled parts: their own spot (set the first time from where they sat on the bar)
+        bars.place_parts(bar)
     end)
     
     if not success then
         windower.add_to_chat(123, 'Bars: Error moving bar - ' .. tostring(err))
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Parts that can leave their bar: 'alert' (Final alert: move name + countdown strip), 'action'
+-- (the current action name) and 'sp' (SP ability timer). Each has <part>_coupled and <part>_pos
+-- in the bar's settings. The alert's flash stays behind the bar it's about.
+-- ---------------------------------------------------------------------------
+bars.PARTS = {'alert', 'action', 'sp'}
+
+-- Where a part sits on its bar: alert = top-left of the countdown strip, action = its right edge,
+-- sp = just under the bar's right end
+local function coupled_spot(bar, part)
+    local x, y = bar.x or 0, bar.y or 0
+    if part == 'alert' then return x + 1, y - CAST_HEIGHT - 1 end
+    if part == 'action' then return x + bar.width - math.floor(bar.width/100), y - bar.font_size + 2 end
+    return x + bar.width + 24, y + bar.font_size + 4
+end
+
+function bars.part_pos(bar, part)
+    local cfg = bar.cfg or {}
+    local p = cfg[part .. '_pos']
+    if type(p) ~= 'table' or not p.x then
+        local px, py = coupled_spot(bar, part)
+        p = {x = math.floor(px), y = math.floor(py)}
+        cfg[part .. '_pos'] = p
+    end
+    return p.x, p.y
+end
+
+function bars.place_parts(bar)
+    if not bar.alert_coupled then
+        local ax, ay = bars.part_pos(bar, 'alert')
+        if bar.cast_track then bar.cast_track:pos(ax, ay) end
+        if bar.cast_fill then bar.cast_fill:pos(ax, ay) end
+        if bar.alert_text then bar.alert_text:pos(ax + math.floor(bar.width/2) - 31, ay + CAST_HEIGHT + 2) end
+    end
+    if not bar.action_coupled and bar.action_text then
+        local ax, ay = bars.part_pos(bar, 'action')
+        bar.action_text:pos(-(bars.x_res - ax), ay)
+    end
+    if bar.sp_text then
+        if bar.sp_coupled then
+            bar.sp_text:hide()
+        else
+            bar.sp_text:pos(bars.part_pos(bar, 'sp'))
+        end
+    end
+end
+
+-- A drag handle for EB2's setup mode (same shape as the modules: x, y, hover, move)
+function bars.part_handle(bar, part)
+    local h = {bar = bar, part = part}
+    h.x, h.y = bars.part_pos(bar, part)
+    function h:hover(mx, my)
+        local b = self.bar
+        local list = part == 'alert' and {b.alert_text, b.cast_track} or {part == 'action' and b.action_text or b.sp_text}
+        for _, e in ipairs(list) do
+            if e and e:visible() and e:hover(mx, my) then return true end
+        end
+        return false
+    end
+    function h:move(nx, ny)
+        self.x, self.y = math.floor(nx), math.floor(ny)
+        self.bar.cfg[part .. '_pos'] = {x = self.x, y = self.y}
+        bars.move(self.bar, self.bar.x, self.bar.y)
+    end
+    return h
+end
+
+-- Setup mode: show an uncoupled Final alert so it can be grabbed
+function bars.alert_sample(bar)
+    if bar.alert_coupled or not bar.alert_text then return end
+    bar.alert_text.alert_action = 'Final alert  2.4'
+    local c = BarColors.get('tp')
+    bar.alert_text:color(c.red, c.green, c.blue)
+    bar.alert_text:show()
+    if bar.cast_track and bar.cast_fill then
+        bar.cast_track:show()
+        bar.cast_fill:color(c.red, c.green, c.blue)
+        bar.cast_fill:width(math.max(1, math.floor(bar.width * 0.6)))
+        bar.cast_fill:show()
     end
 end
 
@@ -447,7 +552,7 @@ function bars.hide(bar)
             'name_text', 'action_text', 'attention_arrow_image', 'target_name_text',
             'target_status_image', 'prediction_text', 'threat_indicator_image',
             'kill_timer_text', 'chain_saver_indicator', 'alert_overlay',
-            'alert_text', 'critical_flash', 'cast_track', 'cast_fill'
+            'alert_text', 'critical_flash', 'cast_track', 'cast_fill', 'sp_text'
         }
         
         for _, element in ipairs(elements) do
@@ -564,7 +669,15 @@ function bars.update_extras(bar, target, preview)
         end
     end
     if bar.extras_tag ~= tag then bar.extras_tag = tag; bar.name_text.tag = tag end
-    if bar.extras_sp ~= sp then bar.extras_sp = sp; bar.name_text.sp = sp end
+    -- SP timer: after the HP% (coupled), or in its own text box
+    if not bar.sp_coupled then
+        if bar.extras_sp ~= '' then bar.extras_sp = ''; bar.name_text.sp = '' end
+        if bar.sp_text then
+            local own = sp:gsub('^%s+', '')
+            if bar.extras_sp_own ~= own then bar.extras_sp_own = own; bar.sp_text.sp = own end
+            if own ~= '' and bar.is_visible then bar.sp_text:show() else bar.sp_text:hide() end
+        end
+    elseif bar.extras_sp ~= sp then bar.extras_sp = sp; bar.name_text.sp = sp end
     if bar.distance_text and bar.extras_facing ~= facing then bar.extras_facing = facing; bar.distance_text.facing = facing end
 end
 
