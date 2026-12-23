@@ -38,6 +38,8 @@ EB2 includes these addons, so unload the old ones to avoid seeing everything twi
 - **Kill Timer** - Track time since last kill with chain saver functionality
 - **Job-Specific Profiles** - Auto-switching configurations optimized per job
 - **Limbus Chest Tracker** - Tracks the four treasure chests in Apollyon and Temenos (formerly the LimbusHelper addon)
+- **COR Rolls** - The Phantom Rolls you're under: number (lucky/unlucky/11/bust colored), what it gives, time left, and Double-Up help for your own rolls (from ohShi, data from RollTracker)
+- **Abyssea Procs** - Abyssea's weakness hints and procs that land, for Empyrean item farming (from ohShi)
 - **Odyssey Panel** - Segments (this run, total, best run), moglophone timer, Moglophone IIs, amplifiers and your target's resistances, in Rabao and inside Odyssey (the display half of OdyPro)
 - **TargetInfo** - Target's ID, hex ID and movement speed (formerly the TargetInfo addon)
 - **Target extras** - SP ability countdowns (Mighty Strikes, Perfect Dodge...; ends early on Larceny), monster level (from widescan), Dynamis-Divergence / Orb BCNM / Master Trial monster jobs, and facing arrows (from Bars by Key)
@@ -562,6 +564,36 @@ On the target, subtarget, focus target and aggro bars (each can be turned on or 
 - **Facing arrows** (target bar, on by default): two arrows left of the distance. The first is where the monster is from where you face (green = ahead of you). The second is where you are from where the monster faces (green = behind it, red = in front of it), for Sneak Attack, Trick Attack and staying out of front cones.
 
 SP durations, the monster job list and the facing math come from **Bars** by Key (Keylesta@Valefor), github.com/iLVL-Key/FFXI (BSD 3-Clause, `licenses/Bars-LICENSE.txt`).
+
+## COR Rolls
+
+Shows while a Phantom Roll is on you, one line per roll:
+
+    Chaos Roll  4  Lucky  +25% Attack  4:51
+
+The number is green when lucky, orange when unlucky, gold on 11 and red on a bust (with the bust penalty). Rolls from another COR show their name. For your own latest roll, while you can still Double-Up, it adds the seconds left and the chance a Double-Up busts (or "Lucky - keep it"), plus an optional 1-11 strip with lucky/unlucky marked and your number boxed. A roll leaves the panel the moment its effect wears off you.
+
+Settings in `//eb config` → COR rolls, or:
+
+```
+//eb rolls on / off              - The panel
+//eb rolls others [on|off]       - Rolls from other CORs that land on you
+//eb rolls du [on|off]           - Double-Up countdown and bust chance
+//eb rolls track [on|off]        - The 1-11 strip
+//eb rolls plus <n>              - Your Phantom Roll+ from gear, added to your own rolls
+//eb rolls duration <seconds>    - How long a roll lasts on you (default 300)
+```
+
+Roll values from RollTracker by Balloon (BSD 3-Clause, `licenses/RollTracker-LICENSE.txt`); based on ohShi by Ricky Gall.
+
+## Abyssea Procs
+
+Appears when Abyssea gives a hint while you work a mob for its procs (red / yellow / blue lights), e.g. for Empyrean weapon and armor items:
+
+    Weak to  Fire elemental magic  (highly)
+    Proc!  Linktri devastated the fiend
+
+"Extremely" hints are red, "highly" orange. Each line stays 90 seconds (`//eb aby time <seconds>`), and the panel clears when you zone. It reads the game's chat messages, so don't filter them out. Settings in `//eb config` → Abyssea procs. Message patterns from ohShi by Ricky Gall.
 
 ## Odyssey Panel
 

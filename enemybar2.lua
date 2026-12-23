@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.23.0'
+_addon.version = '2.24.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -23,6 +23,8 @@ require('actionTracking')
 require('limbus')
 require('odyssey')
 require('targetextras')
+require('rolls')
+require('abyssea')
 require('casttimes')
 require('targetinfo')
 require('pdif')
@@ -285,6 +287,8 @@ function EnemyBar:initializeBars()
         -- Text modules (limbus.lua, targetinfo.lua)
         Limbus:initialize(settings.limbus_bar)
         Odyssey:initialize(settings.odyssey_bar)
+        Rolls:initialize(settings.rolls_bar)
+        Abyssea:initialize(settings.abyssea_bar)
         TargetInfo:initialize(settings.targetinfo_bar)
         Pdif:initialize(settings.pdif_bar)
         Pet:initialize(settings.pet_bar)
@@ -833,6 +837,10 @@ function EnemyBar:handleCommand(c, ...)
             Limbus:handleCommand(args)
         elseif c == 'ody' or c == 'odyssey' then
             Odyssey:handleCommand(args)
+        elseif c == 'rolls' or c == 'roll' or c == 'cor' then
+            Rolls:handleCommand(args)
+        elseif c == 'aby' or c == 'abyssea' then
+            Abyssea:handleCommand(args)
         elseif c == 'config' or c == 'ui' or c == 'settings' or c == 'menu' then
             ConfigUI:toggle()
         elseif c == 'button' then
@@ -1038,6 +1046,8 @@ function EnemyBar:showHelp()
         '17. config (or ui) - Settings window for every component',
         '18. button [lock/unlock/reset] - Show/hide the EB2 button (opens the settings); lock or move it back',
         '19. ody/odyssey [help] - Odyssey panel in Rabao and Sheol: segments, moglophones, amps, target resistances',
+        '20. rolls [help] - COR rolls panel: your rolls, lucky/unlucky, bonus, time left, Double-Up help',
+        '21. aby [help] - Abyssea procs panel: weakness hints and procs that land',
         '20. colors [on/off/reset] or colors <enemy/npc/player/pet/unclaimed/claimed/others/tp/sp/magic/critical/interrupt> <R G B> - Bar and move colors',
         '21. cast [on/off], cast learn [on/off], cast list [enemy], cast forget <enemy/all> - Cast countdown bar and learned times',
         '',
@@ -1225,6 +1235,10 @@ local function mainUpdate()
     local ok, lerr = pcall(Limbus.update, Limbus, EnemyBar.state.setup)
     if not ok then
         windower.add_to_chat(123, 'EnemyBar: Limbus update error - ' .. tostring(lerr))
+    end
+    for _, m in ipairs({{Rolls, 'COR rolls'}, {Abyssea, 'Abyssea'}}) do
+        local mok, merr = pcall(m[1].update, m[1], EnemyBar.state.setup)
+        if not mok then windower.add_to_chat(123, 'EnemyBar: ' .. m[2] .. ' update error - ' .. tostring(merr)) end
     end
     ok, lerr = pcall(Odyssey.update, Odyssey, EnemyBar.state.setup)
     if not ok then
@@ -1465,7 +1479,7 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
 
         -- Modules first: the debuff icons sit on top of the target bar, so they
         -- must win the click (they only slide sideways along the bar)
-        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, OdysseyTarget, Odyssey, TargetInfo, Pdif, Pet, Points, Gil, Scoreboard}) do
+        for _, module in ipairs({DebuffTH, Debuffs, DebuffDetails, Limbus, OdysseyTarget, Odyssey, Rolls, Abyssea, TargetInfo, Pdif, Pet, Points, Gil, Scoreboard}) do
             if module:hover(x, y) then
                 dragged = {module = module, x = x, y = y}
                 return true
@@ -1505,6 +1519,8 @@ windower.register_event('mouse', function(type, x, y, delta, blocked)
             settings.aggro_bar.pos = {x=EnemyBar.bars.aggro[1].x, y=EnemyBar.bars.aggro[1].y}
             settings.limbus_bar.pos = {x=Limbus.x, y=Limbus.y}
             settings.odyssey_bar.pos = {x=Odyssey.x, y=Odyssey.y}
+            settings.rolls_bar.pos = {x=Rolls.x, y=Rolls.y}
+            settings.abyssea_bar.pos = {x=Abyssea.x, y=Abyssea.y}
             settings.odyssey_bar.res_pos = {x=OdysseyTarget.x, y=OdysseyTarget.y}
             settings.targetinfo_bar.pos = {x=TargetInfo.x, y=TargetInfo.y}
             settings.pdif_bar.pos = {x=Pdif.x, y=Pdif.y}
@@ -1662,6 +1678,14 @@ local defaults = {
         font='Grammara', font_size=8, row_spacing=14,
         show=true, show_anywhere=false
     },
+    rolls_bar = {
+        pos={x=150,y=600}, font='Grammara', font_size=0,
+        show=true, show_others=true, show_double_up=true, show_track=true,
+        duration=300, roll_plus=0
+    },
+    abyssea_bar = {
+        pos={x=150,y=680}, font='Grammara', font_size=0, show=true, duration=90
+    },
     odyssey_bar = {
         pos={x=150,y=320},
         font='Grammara', font_size=0,   -- 0 = match the Points line's font size
@@ -1731,5 +1755,5 @@ EnemyBar:cachePartyMembers()
 ConfigUI:buildButton()
 
 -- Welcome message
-windower.add_to_chat(207, 'EnemyBar Enhanced v' .. _addon.version .. ' loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif), Points (//eb pw), Gil (//eb gil) and Scoreboard (//eb sb) included.')
+windower.add_to_chat(207, 'EnemyBar Enhanced v' .. _addon.version .. ' loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif), Points (//eb pw), Gil (//eb gil), Scoreboard (//eb sb), COR rolls (//eb rolls) and Abyssea procs (//eb aby) included.')
 windower.add_to_chat(207, 'Use //eb config for the settings window, //eb help for commands.')

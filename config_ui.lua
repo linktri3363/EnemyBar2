@@ -326,6 +326,22 @@ local TABS = {
         {t = 'bool', k = 'reset_filters', label = 'Reset clears filters', help = 'Resetting the meter also clears any mob filters.'},
         {t = 'bool', k = 'one_per_line', label = 'One player per line', help = 'Each player on their own line.'},
     }},
+    {name = 'COR rolls', s = 'rolls_bar', rows = {
+        {t = 'bool', k = 'show', label = 'Show', help = "The Phantom Rolls you're under: number, lucky/unlucky, bonus and time left."},
+        {t = 'bool', k = 'show_others', label = "Other CORs' rolls", help = "Also rolls from other CORs that land on you (shows who rolled)."},
+        {t = 'bool', k = 'show_double_up', label = 'Double-Up help', help = 'For your own roll: seconds left to Double-Up and the chance it busts.'},
+        {t = 'bool', k = 'show_track', label = '1-11 strip', help = 'Every number: lucky green, unlucky orange, 11 gold, yours boxed.'},
+        {t = 'num', k = 'roll_plus', label = 'Your Phantom Roll +', min = 0, max = 20, step = 1, help = 'Phantom Roll+ from your gear, added to your own rolls (0 shows the listed values).'},
+        {t = 'num', k = 'duration', label = 'Roll lasts (seconds)', min = 60, max = 900, step = 30, help = 'How long a roll lasts on you; it also leaves the panel the moment the effect wears off.'},
+        {t = 'font', k = 'font', label = 'Font', help = 'Font for the panel.'},
+        auto_size(nil, 'Text size. auto (0) matches the Points line.'),
+    }},
+    {name = 'Abyssea procs', s = 'abyssea_bar', rows = {
+        {t = 'bool', k = 'show', label = 'Show', help = "Abyssea's weakness hints (extremely red, highly orange) and procs that land."},
+        {t = 'num', k = 'duration', label = 'Lines stay (seconds)', min = 10, max = 600, step = 10, help = 'How long each hint or proc line stays on screen.'},
+        {t = 'font', k = 'font', label = 'Font', help = 'Font for the panel.'},
+        auto_size(nil, 'Text size. auto (0) matches the Points line.'),
+    }},
     {name = 'Odyssey', s = 'odyssey_bar', rows = {
         {t = 'bool', k = 'show', label = 'Show', help = 'Segments, moglophones, amplifiers and target resistances, in Rabao and Odyssey.'},
         {t = 'bool', k = 'show_rabao', label = 'Show in Rabao', help = 'Also show it in Rabao (where the Odyssey moogle is).'},
