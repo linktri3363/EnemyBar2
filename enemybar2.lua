@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.24.0'
+_addon.version = '2.25.0'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -1047,7 +1047,7 @@ function EnemyBar:showHelp()
         '18. button [lock/unlock/reset] - Show/hide the EB2 button (opens the settings); lock or move it back',
         '19. ody/odyssey [help] - Odyssey panel in Rabao and Sheol: segments, moglophones, amps, target resistances',
         '20. rolls [help] - COR rolls panel: your rolls, lucky/unlucky, bonus, time left, Double-Up help',
-        '21. aby [help] - Abyssea procs panel: weakness hints and procs that land',
+        '21. aby [help] - Procs panel: Abyssea hints/procs, Voidwatch Blue/Red, Vagary key to victory',
         '20. colors [on/off/reset] or colors <enemy/npc/player/pet/unclaimed/claimed/others/tp/sp/magic/critical/interrupt> <R G B> - Bar and move colors',
         '21. cast [on/off], cast learn [on/off], cast list [enemy], cast forget <enemy/all> - Cast countdown bar and learned times',
         '',
@@ -1755,5 +1755,5 @@ EnemyBar:cachePartyMembers()
 ConfigUI:buildButton()
 
 -- Welcome message
-windower.add_to_chat(207, 'EnemyBar Enhanced v' .. _addon.version .. ' loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif), Points (//eb pw), Gil (//eb gil), Scoreboard (//eb sb), COR rolls (//eb rolls) and Abyssea procs (//eb aby) included.')
+windower.add_to_chat(207, 'EnemyBar Enhanced v' .. _addon.version .. ' loaded! Limbus (//eb lh), TargetInfo (//eb ti), Debuffs (//eb df), pDIF (//eb pdif), Points (//eb pw), Gil (//eb gil), Scoreboard (//eb sb), COR rolls (//eb rolls) and Procs (//eb aby) included.')
 windower.add_to_chat(207, 'Use //eb config for the settings window, //eb help for commands.')

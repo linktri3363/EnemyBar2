@@ -1,5 +1,6 @@
 --[[
-    Abyssea procs panel for EnemyBar2 (the Abyssea messages from ohShi, done EB2's way).
+    Procs panel for EnemyBar2 (ohShi's Abyssea, Voidwatch and Vagary messages, done EB2's way).
+      Voidwatch: Blue / Red proc gauges.  Vagary: "<X> is the key to victory".
 
     Shows the hints Abyssea gives while you work a mob for its procs (red / yellow / blue lights,
     e.g. for Empyrean weapon and armor items):
@@ -23,6 +24,8 @@ local C_PROC  = '\\cs(120,230,140)'
 local C_HIGH  = '\\cs(255,165,0)'
 local C_EXTREME = '\\cs(255,100,100)'
 local C_GOLD  = '\\cs(255,215,120)'
+local C_BLUE  = '\\cs(120,170,255)'
+local C_RED   = '\\cs(255,110,110)'
 local C_END   = '\\cr'
 local MAX_LINES = 6
 
@@ -54,6 +57,20 @@ function Abyssea.parse(line)
     local who = line:match("^(%S+)'s attack devastates the fiend")
     if who then
         return C_PROC .. 'Proc!' .. C_END .. '  ' .. C_VALUE .. who .. C_END .. ' devastated the fiend'
+    end
+    -- Voidwatch: proc gauges
+    local blue, red = line:match('Blue: (%d+)%% / Red: (%d+)%%')
+    if blue then
+        return C_LABEL .. 'Voidwatch' .. C_END .. '  ' .. C_BLUE .. 'Blue ' .. blue .. '%' .. C_END .. '  ' .. C_RED .. 'Red ' .. red .. '%' .. C_END
+    end
+    blue = line:match('Blue: (%d+)')
+    if blue then return C_LABEL .. 'Voidwatch' .. C_END .. '  ' .. C_BLUE .. 'Blue ' .. blue .. '%' .. C_END end
+    red = line:match('Red: (%d+)')
+    if red then return C_LABEL .. 'Voidwatch' .. C_END .. '  ' .. C_RED .. 'Red ' .. red .. '%' .. C_END end
+    -- Vagary: weakness hint
+    local key = line:match('(%w+) is the key to victory')
+    if key then
+        return C_LABEL .. 'Vagary' .. C_END .. '  ' .. C_GOLD .. capitalize(key) .. C_END .. ' is the key to victory'
     end
     return nil
 end
@@ -117,7 +134,7 @@ function Abyssea:update(setup_mode)
         for _, l in ipairs(self.lines) do shown[#shown + 1] = l.text end
     end
     if #shown == 0 then self.text:hide() return end
-    local str = C_GOLD .. 'Abyssea' .. C_END .. '\n' .. table.concat(shown, '\n')
+    local str = C_GOLD .. 'Procs' .. C_END .. '\n' .. table.concat(shown, '\n')
     if str ~= self.last_text then
         self.text:text(str)
         self.last_text = str
@@ -158,7 +175,12 @@ function Abyssea:handleCommand(args)
     end
 end
 
-windower.register_event('incoming text', function(original)
+local PLAYER_CHAT = {}
+for m = 1, 15 do PLAYER_CHAT[m] = true end
+for m = 205, 222 do PLAYER_CHAT[m] = true end
+
+windower.register_event('incoming text', function(original, modified, mode)
+    if PLAYER_CHAT[mode] then return end
     local ok, line = pcall(Abyssea.parse, original)
     if ok and line then Abyssea:add(line) end
 end)

@@ -336,8 +336,8 @@ local TABS = {
         {t = 'font', k = 'font', label = 'Font', help = 'Font for the panel.'},
         auto_size(nil, 'Text size. auto (0) matches the Points line.'),
     }},
-    {name = 'Abyssea procs', s = 'abyssea_bar', rows = {
-        {t = 'bool', k = 'show', label = 'Show', help = "Abyssea's weakness hints (extremely red, highly orange) and procs that land."},
+    {name = 'Procs', s = 'abyssea_bar', rows = {
+        {t = 'bool', k = 'show', label = 'Show', help = 'Abyssea weakness hints and procs, Voidwatch Blue/Red gauges, Vagary key to victory.'},
         {t = 'num', k = 'duration', label = 'Lines stay (seconds)', min = 10, max = 600, step = 10, help = 'How long each hint or proc line stays on screen.'},
         {t = 'font', k = 'font', label = 'Font', help = 'Font for the panel.'},
         auto_size(nil, 'Text size. auto (0) matches the Points line.'),

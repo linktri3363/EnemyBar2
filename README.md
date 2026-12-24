@@ -39,7 +39,7 @@ EB2 includes these addons, so unload the old ones to avoid seeing everything twi
 - **Job-Specific Profiles** - Auto-switching configurations optimized per job
 - **Limbus Chest Tracker** - Tracks the four treasure chests in Apollyon and Temenos (formerly the LimbusHelper addon)
 - **COR Rolls** - The Phantom Rolls you're under: number (lucky/unlucky/11/bust colored), what it gives, time left, and Double-Up help for your own rolls (from ohShi, data from RollTracker)
-- **Abyssea Procs** - Abyssea's weakness hints and procs that land, for Empyrean item farming (from ohShi)
+- **Procs** - Abyssea weakness hints and procs (Empyrean item farming), Voidwatch Blue/Red gauges, Vagary key to victory (from ohShi)
 - **Odyssey Panel** - Segments (this run, total, best run), moglophone timer, Moglophone IIs, amplifiers and your target's resistances, in Rabao and inside Odyssey (the display half of OdyPro)
 - **TargetInfo** - Target's ID, hex ID and movement speed (formerly the TargetInfo addon)
 - **Target extras** - SP ability countdowns (Mighty Strikes, Perfect Dodge...; ends early on Larceny), monster level (from widescan), Dynamis-Divergence / Orb BCNM / Master Trial monster jobs, and facing arrows (from Bars by Key)
@@ -586,14 +586,14 @@ Settings in `//eb config` → COR rolls, or:
 
 Roll values from RollTracker by Balloon (BSD 3-Clause, `licenses/RollTracker-LICENSE.txt`); based on ohShi by Ricky Gall.
 
-## Abyssea Procs
+## Procs (Abyssea, Voidwatch, Vagary)
 
 Appears when Abyssea gives a hint while you work a mob for its procs (red / yellow / blue lights), e.g. for Empyrean weapon and armor items:
 
     Weak to  Fire elemental magic  (highly)
     Proc!  Linktri devastated the fiend
 
-"Extremely" hints are red, "highly" orange. Each line stays 90 seconds (`//eb aby time <seconds>`), and the panel clears when you zone. It reads the game's chat messages, so don't filter them out. Settings in `//eb config` → Abyssea procs. Message patterns from ohShi by Ricky Gall.
+"Extremely" hints are red, "highly" orange. It also shows Voidwatch's Blue / Red proc gauges (`Voidwatch  Blue 40%  Red 25%`) and Vagary's weakness hint (`Vagary  Physical is the key to victory`); player chat (tells, party, linkshell) is ignored. Each line stays 90 seconds (`//eb aby time <seconds>`), and the panel clears when you zone. It reads the game's chat messages, so don't filter them out. Settings in `//eb config` → Procs. Message patterns from ohShi by Ricky Gall.
 
 ## Odyssey Panel
 
