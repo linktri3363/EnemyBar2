@@ -72,7 +72,8 @@ local function fmt_num(v)
 end
 
 -- What a total gives: "+31.25% Attack", "+5 Regen", "Pet: +10 Regen +30 Regain"; '' if unknown
-function Rolls.effect(name, total, plus)
+-- mult: 1.2 for a Crooked Cards roll
+function Rolls.effect(name, total, plus, mult)
     local d = Rolls:load()[name]
     if not d then return '' end
     local effect = d.effect:gsub('!', ''):gsub('^%s+', '')
@@ -84,11 +85,12 @@ function Rolls.effect(name, total, plus)
     local v = d.values[total]
     if v == nil or v == '?' then return '' end
     plus = tonumber(plus) or 0
+    mult = tonumber(mult) or 1
     if type(v) == 'table' then        -- Companion's: pet Regen / Regain
         local p = type(d.plus) == 'table' and d.plus or {0, 0}
-        return ('Pet: +%s Regen +%s Regain'):format(fmt_num(v[1] + p[1] * plus), fmt_num(v[2] + p[2] * plus))
+        return ('Pet: +%s Regen +%s Regain'):format(fmt_num((v[1] + p[1] * plus) * mult), fmt_num((v[2] + p[2] * plus) * mult))
     end
-    v = v + (tonumber(d.plus) or 0) * plus
+    v = (v + (tonumber(d.plus) or 0) * plus) * mult
     if name == 'Chaos Roll' or name == "Gallant's Roll" or name == 'Beast Roll' then
         v = v / 1024 * 100
     elseif name == "Bolter's Roll" then
@@ -112,9 +114,18 @@ local function my_id()
     return p and p.id
 end
 
+local CROOKED_MULT = 1.2      -- Crooked Cards: the COR's next roll is 20% stronger
+
 function Rolls:onAction(act)
     if not act or act.category ~= 6 then return end
     self:load()
+    -- Crooked Cards: remember it for that COR's next roll
+    local ja = res.job_abilities[act.param]
+    if ja and (ja.en or ja.english) == 'Crooked Cards' then
+        self.crooked = self.crooked or {}
+        self.crooked[act.actor_id] = true
+        return
+    end
     local name = self.by_id[act.param]
     if not name then return end
     local first = act.targets and act.targets[1]
@@ -128,9 +139,12 @@ function Rolls:onAction(act)
     local roller = windower.ffxi.get_mob_by_id(act.actor_id)
     local e = self.active[name]
     local t = now()
-    if not e or e.roller_id ~= act.actor_id then
+    local new_roll = not e or e.roller_id ~= act.actor_id or t - (e.last or 0) > 45
+    if new_roll then
         e = {name = name, started = t, saw_buff = false}
         self.active[name] = e
+        -- a Crooked Cards used just before carries into this roll (and its Double-Ups)
+        if self.crooked and self.crooked[act.actor_id] then e.crooked = true; self.crooked[act.actor_id] = nil end
     end
     e.total, e.roller_id, e.last = total, act.actor_id, t
     e.roller = roller and roller.name or '?'
@@ -145,6 +159,12 @@ end
 --   [3] Linktri, Lacia, Ripapa > Chaos Roll (4) Lucky! +25% Attack   Double-Up bust 0%
 local CHAT_LUCKY, CHAT_UNLUCKY, CHAT_BONUS, CHAT_BUST = 158, 167, 205, 167
 local function cc(n) return string.char(0x1F, n) end
+-- FFXI's own circled numbers (Windower's chat.chars, as RollTracker used); "(4)" if unavailable
+local ok_chars, CHARS = pcall(require, 'chat.chars')
+local function circled(n)
+    local c = ok_chars and type(CHARS) == 'table' and CHARS['circle' .. n]
+    return type(c) == 'string' and c or ('(' .. n .. ')')
+end
 local CHAT_RESET = string.char(0x1E, 1)
 
 function Rolls:chatLine(e, act)
@@ -173,8 +193,8 @@ function Rolls:chatLine(e, act)
         local luck = ''
         if e.total == 11 or (d and e.total == d.lucky) then luck = ' ' .. cc(CHAT_LUCKY) .. 'Lucky!' .. CHAT_RESET
         elseif d and e.total == d.unlucky then luck = ' ' .. cc(CHAT_UNLUCKY) .. 'Unlucky' .. CHAT_RESET end
-        local eff = Rolls.effect(e.name, e.total, e.mine and self.cfg.roll_plus or 0)
-        line = who .. e.name .. by .. ' (' .. e.total .. ')' .. luck .. (eff ~= '' and (' ' .. cc(CHAT_BONUS) .. eff .. CHAT_RESET) or '')
+        local eff = Rolls.effect(e.name, e.total, e.mine and self.cfg.roll_plus or 0, e.crooked and CROOKED_MULT)
+        line = who .. e.name .. by .. ' ' .. circled(e.total) .. luck .. (e.crooked and (' ' .. cc(CHAT_LUCKY) .. 'Crooked Cards' .. CHAT_RESET) or '') .. (eff ~= '' and (' ' .. cc(CHAT_BONUS) .. eff .. CHAT_RESET) or '')
         if e.mine and e.total < 11 and not (d and e.total == d.lucky) then
             line = line .. '   Double-Up bust ' .. math.floor(Rolls.bust_chance(e.total) * 100 + 0.5) .. '%'
         end
@@ -241,7 +261,8 @@ function Rolls:buildLines(list, t)
         local tag = ''
         if e.total == 11 or (d and e.total == d.lucky) then tag = '  ' .. C_LUCKY .. 'Lucky' .. C_END
         elseif d and e.total == d.unlucky then tag = '  ' .. C_UNLUCKY .. 'Unlucky' .. C_END end
-        local eff = Rolls.effect(e.name, e.total, e.mine and cfg.roll_plus or 0)
+        local eff = Rolls.effect(e.name, e.total, e.mine and cfg.roll_plus or 0, e.crooked and CROOKED_MULT)
+        if e.crooked and e.total ~= BUST then tag = tag .. '  ' .. C_GOLD .. 'Crooked' .. C_END end
         local line = C_LABEL .. e.name .. C_END .. '  ' .. col .. num .. C_END .. tag
         if eff ~= '' and eff ~= 'Bust' then line = line .. '  ' .. (e.total == BUST and C_BUST or C_BONUS) .. eff .. C_END end
         line = line .. '  ' .. C_DIM .. clock(dur - (t - e.started)) .. C_END
@@ -386,5 +407,5 @@ function Rolls:handleCommand(args)
 end
 
 windower.register_event('action', function(act) pcall(Rolls.onAction, Rolls, act) end)
-windower.register_event('zone change', function() Rolls.active = {} end)
+windower.register_event('zone change', function() Rolls.active = {}; Rolls.crooked = {} end)
 windower.register_event('logout', function() Rolls.active = {} end)
