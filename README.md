@@ -580,7 +580,7 @@ Settings in `//eb config` → COR rolls, or:
 //eb rolls others [on|off]       - Rolls from other CORs that land on you
 //eb rolls du [on|off]           - Double-Up countdown and bust chance
 //eb rolls track [on|off]        - The 1-11 strip
-//eb rolls chat [on|off]         - A chat line per roll / Double-Up (who got it, number, lucky, bonus)
+//eb rolls chat [on|off]         - A chat line per roll / Double-Up (who got it, circled number, lucky, Crooked Cards, bonus)
 //eb rolls plus <n>              - Your Phantom Roll+ from gear, added to your own rolls
 //eb rolls duration <seconds>    - How long a roll lasts on you (default 300)
 ```
