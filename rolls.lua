@@ -40,7 +40,7 @@ local DEFAULT_CFG = {
     duration = 300, roll_plus = 0, chat = true,
     -- Your Bolter's Roll missed someone in the party: one /p line each (%s = their name)
     bolter_announce = true,
-    bolter_message = "%s missed Bolter's Roll. Get sexxxtra close for double up! Time dangle those dice!",
+    bolter_message = "%s missed Bolter's Roll. Get sexxxtra close for double up! Time to dangle those dice!",
 }
 
 Rolls = {
@@ -340,6 +340,11 @@ function Rolls:initialize(cfg)
     self.cfg = cfg
     for k, v in pairs(DEFAULT_CFG) do
         if cfg[k] == nil then cfg[k] = type(v) == 'table' and {x = v.x, y = v.y} or v end
+    end
+    -- v2.26.0's default had a typo ("Time dangle"): fix it if it was never changed
+    if cfg.bolter_message == "%s missed Bolter's Roll. Get sexxxtra close for double up! Time dangle those dice!" then
+        cfg.bolter_message = DEFAULT_CFG.bolter_message
+        save()
     end
     self.x, self.y = cfg.pos.x or 0, cfg.pos.y or 0
     local size = cfg.font_size
