@@ -195,8 +195,10 @@ function Rolls:chatLine(e, act)
         elseif d and e.total == d.unlucky then luck = ' ' .. cc(CHAT_UNLUCKY) .. 'Unlucky' .. CHAT_RESET end
         local eff = Rolls.effect(e.name, e.total, e.mine and self.cfg.roll_plus or 0, e.crooked and CROOKED_MULT)
         -- number, roll, effect, then who it landed on
-        -- the circled number in the same color as the effect, so it stands out
-        line = cc(CHAT_BONUS) .. circled(e.total) .. CHAT_RESET .. ' ' .. e.name .. by .. luck .. (e.crooked and (' ' .. cc(CHAT_LUCKY) .. 'Crooked Cards' .. CHAT_RESET) or '') .. (eff ~= '' and (' ' .. cc(CHAT_BONUS) .. eff .. CHAT_RESET) or '') .. who
+        -- number, roll name and effect in one color; Lucky / Unlucky / Crooked keep their own
+        line = cc(CHAT_BONUS) .. circled(e.total) .. ' ' .. e.name .. CHAT_RESET .. by .. luck
+            .. (e.crooked and (' ' .. cc(CHAT_LUCKY) .. 'Crooked Cards' .. CHAT_RESET) or '')
+            .. (eff ~= '' and (' ' .. cc(CHAT_BONUS) .. eff .. CHAT_RESET) or '') .. who
         if e.mine and e.total < 11 and not (d and e.total == d.lucky) then
             line = line .. '  (bust ' .. math.floor(Rolls.bust_chance(e.total) * 100 + 0.5) .. '%)'
         end
