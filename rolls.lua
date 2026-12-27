@@ -156,7 +156,7 @@ function Rolls:onAction(act)
 end
 
 -- One chat line per roll / Double-Up, like RollTracker's:
---   [3] Linktri, Lacia, Ripapa > Chaos Roll (4) Lucky! +25% Attack   Double-Up bust 0%
+--   4 Chaos Roll Lucky! +25% Attack > 3: Linktri, Lacia, Ripapa  (bust 0%)
 local CHAT_LUCKY, CHAT_UNLUCKY, CHAT_BONUS, CHAT_BUST = 158, 167, 205, 167
 local function cc(n) return string.char(0x1F, n) end
 -- FFXI's own circled numbers (Windower's chat.chars, as RollTracker used); "(4)" if unavailable
@@ -183,20 +183,21 @@ function Rolls:chatLine(e, act)
         end
         names[#names + 1] = name or '?'
     end
-    local who = (#names > 0 and ('[' .. #names .. '] ' .. table.concat(names, ', ') .. ' > ') or '')
+    local who = (#names > 0 and (' > ' .. #names .. ': ' .. table.concat(names, ', ')) or '')
     local by = e.mine and '' or (' (' .. e.roller .. ')')
     local line
     if e.total == BUST then
         local eff = Rolls.effect(e.name, BUST, 0)
-        line = who .. e.name .. by .. ' ' .. cc(CHAT_BUST) .. 'Bust!' .. (eff ~= 'Bust' and (' ' .. eff) or '') .. CHAT_RESET
+        line = cc(CHAT_BUST) .. 'Bust!' .. CHAT_RESET .. ' ' .. e.name .. by .. (eff ~= 'Bust' and (' ' .. cc(CHAT_BUST) .. eff .. CHAT_RESET) or '') .. who
     else
         local luck = ''
         if e.total == 11 or (d and e.total == d.lucky) then luck = ' ' .. cc(CHAT_LUCKY) .. 'Lucky!' .. CHAT_RESET
         elseif d and e.total == d.unlucky then luck = ' ' .. cc(CHAT_UNLUCKY) .. 'Unlucky' .. CHAT_RESET end
         local eff = Rolls.effect(e.name, e.total, e.mine and self.cfg.roll_plus or 0, e.crooked and CROOKED_MULT)
-        line = who .. e.name .. by .. ' ' .. circled(e.total) .. luck .. (e.crooked and (' ' .. cc(CHAT_LUCKY) .. 'Crooked Cards' .. CHAT_RESET) or '') .. (eff ~= '' and (' ' .. cc(CHAT_BONUS) .. eff .. CHAT_RESET) or '')
+        -- number, roll, effect, then who it landed on
+        line = circled(e.total) .. ' ' .. e.name .. by .. luck .. (e.crooked and (' ' .. cc(CHAT_LUCKY) .. 'Crooked Cards' .. CHAT_RESET) or '') .. (eff ~= '' and (' ' .. cc(CHAT_BONUS) .. eff .. CHAT_RESET) or '') .. who
         if e.mine and e.total < 11 and not (d and e.total == d.lucky) then
-            line = line .. '   Double-Up bust ' .. math.floor(Rolls.bust_chance(e.total) * 100 + 0.5) .. '%'
+            line = line .. '  (bust ' .. math.floor(Rolls.bust_chance(e.total) * 100 + 0.5) .. '%)'
         end
     end
     windower.add_to_chat(207, line)
