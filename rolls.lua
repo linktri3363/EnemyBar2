@@ -38,6 +38,9 @@ local DEFAULT_CFG = {
     pos = {x = 150, y = 600}, font = 'Grammara', font_size = 0,
     show = true, show_others = true, show_double_up = true, show_track = true,
     duration = 300, roll_plus = 0, chat = true,
+    -- Your Bolter's Roll missed someone in the party: one /p line each (%s = their name)
+    bolter_announce = true,
+    bolter_message = "%s missed Bolter's Roll. Get sexxxtra close for double up! Time dangle those dice!",
 }
 
 Rolls = {
@@ -152,6 +155,37 @@ function Rolls:onAction(act)
     if total == BUST then e.busted = true end
     if self.cfg and self.cfg.chat ~= false and (e.mine or self.cfg.show_others ~= false) then
         self:chatLine(e, act)
+    end
+    if e.mine and name == "Bolter's Roll" and total ~= BUST and self.cfg and self.cfg.bolter_announce ~= false then
+        self:announceMissed(act)
+    end
+end
+
+-- Party members (in your zone, not Trusts) your roll didn't reach
+function Rolls.missed(act)
+    local hit = {}
+    for _, t in ipairs(act.targets or {}) do hit[t.id] = true end
+    local party = windower.ffxi.get_party() or {}
+    local info = windower.ffxi.get_info()
+    local out = {}
+    for _, key in ipairs({'p1', 'p2', 'p3', 'p4', 'p5'}) do
+        local pm = party[key]
+        if type(pm) == 'table' and pm.name and (not info or not pm.zone or pm.zone == info.zone) then
+            local m = pm.mob
+            local trust = m and (m.spawn_type == 14 or m.is_npc)
+            local id = m and m.id
+            if not trust and not (id and hit[id]) then out[#out + 1] = pm.name end
+        end
+    end
+    return out
+end
+
+function Rolls:announceMissed(act)
+    local msg = self.cfg.bolter_message or DEFAULT_CFG.bolter_message
+    for i, name in ipairs(Rolls.missed(act)) do
+        local line = msg:find('%%s') and msg:format(name) or (name .. ' ' .. msg)
+        line = line:gsub('[;"]', '')      -- keep Windower's command line happy
+        coroutine.schedule(function() windower.send_command('input /p ' .. line) end, (i - 1) * 1.5)
     end
 end
 
@@ -386,6 +420,20 @@ function Rolls:handleCommand(args)
     elseif cmd == 'doubleup' or cmd == 'du' then flag('show_double_up', 'Double-Up help')
     elseif cmd == 'track' then flag('show_track', '1-11 strip')
     elseif cmd == 'chat' then flag('chat', 'Roll lines in chat')
+    elseif cmd == 'bolter' then
+        local sub = (args[2] or ''):lower()
+        if sub == 'msg' or sub == 'message' then
+            local text = table.concat(args, ' ', 3)
+            if text == '' then say('Bolter message: ' .. (cfg.bolter_message or '')) return end
+            cfg.bolter_message = text; save()
+            say('Bolter message: ' .. text .. '  (%s = their name)')
+        elseif sub == 'reset' then
+            cfg.bolter_message = DEFAULT_CFG.bolter_message; save(); say('Bolter message reset.')
+        else
+            local v = sub
+            if v == 'on' then cfg.bolter_announce = true elseif v == 'off' then cfg.bolter_announce = false else cfg.bolter_announce = not cfg.bolter_announce end
+            save(); say("Bolter's Roll missed-player callout in party chat: " .. (cfg.bolter_announce and 'ON' or 'OFF'))
+        end
     elseif cmd == 'duration' and tonumber(args[2]) then
         cfg.duration = math.max(60, math.min(900, math.floor(tonumber(args[2])))); save()
         say('Roll duration: ' .. cfg.duration .. 's')
@@ -402,6 +450,8 @@ function Rolls:handleCommand(args)
             '  du [on|off] - Double-Up countdown and bust chance for your own roll',
             '  track [on|off] - The 1-11 strip (lucky green, unlucky orange, yours boxed)',
             '  chat [on|off] - A chat line per roll / Double-Up: who got it, the number, lucky, the bonus',
+            "  bolter [on|off] - Your Bolter's Roll missed someone: a /p line for each of them",
+            '  bolter msg <text> - The line (%s = their name); bolter reset - back to the default',
             '  plus <n> - Your Phantom Roll+ from gear, added to your own rolls (0 = listed values)',
             '  duration <seconds> - How long a roll lasts for you (default 300)',
             '  clear - Forget the rolls shown',

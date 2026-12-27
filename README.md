@@ -583,6 +583,8 @@ Settings in `//eb config` → COR rolls, or:
 //eb rolls chat [on|off]         - A chat line per roll / Double-Up (who got it, circled number, lucky, Crooked Cards, bonus)
 //eb rolls plus <n>              - Your Phantom Roll+ from gear, added to your own rolls
 //eb rolls duration <seconds>    - How long a roll lasts on you (default 300)
+//eb rolls bolter [on|off]       - Your Bolter's Roll missed someone in the party: a /p line for each of them
+//eb rolls bolter msg <text>     - That line (%s = their name); //eb rolls bolter reset for the default
 ```
 
 Roll values from RollTracker by Balloon (BSD 3-Clause, `licenses/RollTracker-LICENSE.txt`); based on ohShi by Ricky Gall.
