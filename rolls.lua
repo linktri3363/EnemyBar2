@@ -37,7 +37,7 @@ local BUST = 12                 -- the "total" the game reports for a bust
 local DEFAULT_CFG = {
     pos = {x = 150, y = 600}, font = 'Grammara', font_size = 0,
     show = true, show_others = true, show_double_up = true, show_track = true,
-    duration = 300, roll_plus = 0,
+    duration = 300, roll_plus = 0, chat = true,
 }
 
 Rolls = {
@@ -136,6 +136,50 @@ function Rolls:onAction(act)
     e.roller = roller and roller.name or '?'
     e.mine = act.actor_id == me
     if total == BUST then e.busted = true end
+    if self.cfg and self.cfg.chat ~= false and (e.mine or self.cfg.show_others ~= false) then
+        self:chatLine(e, act)
+    end
+end
+
+-- One chat line per roll / Double-Up, like RollTracker's:
+--   [3] Linktri, Lacia, Ripapa > Chaos Roll (4) Lucky! +25% Attack   Double-Up bust 0%
+local CHAT_LUCKY, CHAT_UNLUCKY, CHAT_BONUS, CHAT_BUST = 158, 167, 205, 167
+local function cc(n) return string.char(0x1F, n) end
+local CHAT_RESET = string.char(0x1E, 1)
+
+function Rolls:chatLine(e, act)
+    local d = self:load()[e.name]
+    local names = {}
+    local party = windower.ffxi.get_party() or {}
+    local me = windower.ffxi.get_player()
+    for _, t in ipairs(act.targets or {}) do
+        local m = windower.ffxi.get_mob_by_id(t.id)
+        local name = m and m.name
+        if not name and me and t.id == me.id then name = me.name end
+        if not name then
+            for _, pm in pairs(party) do
+                if type(pm) == 'table' and pm.mob and pm.mob.id == t.id then name = pm.name end
+            end
+        end
+        names[#names + 1] = name or '?'
+    end
+    local who = (#names > 0 and ('[' .. #names .. '] ' .. table.concat(names, ', ') .. ' > ') or '')
+    local by = e.mine and '' or (' (' .. e.roller .. ')')
+    local line
+    if e.total == BUST then
+        local eff = Rolls.effect(e.name, BUST, 0)
+        line = who .. e.name .. by .. ' ' .. cc(CHAT_BUST) .. 'Bust!' .. (eff ~= 'Bust' and (' ' .. eff) or '') .. CHAT_RESET
+    else
+        local luck = ''
+        if e.total == 11 or (d and e.total == d.lucky) then luck = ' ' .. cc(CHAT_LUCKY) .. 'Lucky!' .. CHAT_RESET
+        elseif d and e.total == d.unlucky then luck = ' ' .. cc(CHAT_UNLUCKY) .. 'Unlucky' .. CHAT_RESET end
+        local eff = Rolls.effect(e.name, e.total, e.mine and self.cfg.roll_plus or 0)
+        line = who .. e.name .. by .. ' (' .. e.total .. ')' .. luck .. (eff ~= '' and (' ' .. cc(CHAT_BONUS) .. eff .. CHAT_RESET) or '')
+        if e.mine and e.total < 11 and not (d and e.total == d.lucky) then
+            line = line .. '   Double-Up bust ' .. math.floor(Rolls.bust_chance(e.total) * 100 + 0.5) .. '%'
+        end
+    end
+    windower.add_to_chat(207, line)
 end
 
 -- Drop rolls whose effect has worn off you (and anything past its duration)
@@ -316,6 +360,7 @@ function Rolls:handleCommand(args)
     elseif cmd == 'others' then flag('show_others', "Other CORs' rolls")
     elseif cmd == 'doubleup' or cmd == 'du' then flag('show_double_up', 'Double-Up help')
     elseif cmd == 'track' then flag('show_track', '1-11 strip')
+    elseif cmd == 'chat' then flag('chat', 'Roll lines in chat')
     elseif cmd == 'duration' and tonumber(args[2]) then
         cfg.duration = math.max(60, math.min(900, math.floor(tonumber(args[2])))); save()
         say('Roll duration: ' .. cfg.duration .. 's')
@@ -331,6 +376,7 @@ function Rolls:handleCommand(args)
             '  others [on|off] - Rolls from other CORs too (shows their name)',
             '  du [on|off] - Double-Up countdown and bust chance for your own roll',
             '  track [on|off] - The 1-11 strip (lucky green, unlucky orange, yours boxed)',
+            '  chat [on|off] - A chat line per roll / Double-Up: who got it, the number, lucky, the bonus',
             '  plus <n> - Your Phantom Roll+ from gear, added to your own rolls (0 = listed values)',
             '  duration <seconds> - How long a roll lasts for you (default 300)',
             '  clear - Forget the rolls shown',

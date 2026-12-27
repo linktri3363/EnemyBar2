@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.25.0'
+_addon.version = '2.25.1'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -1681,7 +1681,7 @@ local defaults = {
     rolls_bar = {
         pos={x=150,y=600}, font='Grammara', font_size=0,
         show=true, show_others=true, show_double_up=true, show_track=true,
-        duration=300, roll_plus=0
+        duration=300, roll_plus=0, chat=true
     },
     abyssea_bar = {
         pos={x=150,y=680}, font='Grammara', font_size=0, show=true, duration=90
