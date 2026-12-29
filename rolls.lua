@@ -142,7 +142,7 @@ function Rolls:onAction(act)
     local roller = windower.ffxi.get_mob_by_id(act.actor_id)
     local e = self.active[name]
     local t = now()
-    local new_roll = not e or e.roller_id ~= act.actor_id or t - (e.last or 0) > 45
+    local new_roll = not e or e.unknown or e.roller_id ~= act.actor_id or t - (e.last or 0) > 45
     if new_roll then
         e = {name = name, started = t, saw_buff = false}
         self.active[name] = e
@@ -288,6 +288,14 @@ function Rolls:prune()
     end
     local dur = tonumber(self.cfg and self.cfg.duration) or 300
     local t = now()
+    -- rolls on you that EB2 didn't see rolled (loaded/reloaded mid-roll, zoned): name and time left only
+    local data = self:load()
+    for name in pairs(held) do
+        if data[name] and not self.active[name] then
+            self.active[name] = {name = name, total = nil, roller = '?', mine = false, unknown = true,
+                started = t, last = t - 999, saw_buff = true}
+        end
+    end
     for name, e in pairs(self.active) do
         local has = held[name] or (e.busted and held['Bust'])
         if has then e.saw_buff = true end
@@ -337,7 +345,7 @@ function Rolls:buildLines(list, t)
     for _, e in ipairs(list) do
         local d = data[e.name]
         local col = number_color(d, e.total)
-        local num = e.total == BUST and 'Bust' or tostring(e.total)
+        local num = e.unknown and '?' or (e.total == BUST and 'Bust' or tostring(e.total))
         local tag = ''
         if e.total == 11 or (d and e.total == d.lucky) then tag = '  ' .. C_LUCKY .. 'Lucky' .. C_END
         elseif d and e.total == d.unlucky then tag = '  ' .. C_UNLUCKY .. 'Unlucky' .. C_END end
@@ -346,7 +354,7 @@ function Rolls:buildLines(list, t)
         local line = C_LABEL .. e.name .. C_END .. '  ' .. col .. num .. C_END .. tag
         if eff ~= '' and eff ~= 'Bust' then line = line .. '  ' .. (e.total == BUST and C_BUST or C_BONUS) .. eff .. C_END end
         line = line .. '  ' .. C_DIM .. clock((self:left(e, t, dur))) .. C_END
-        if not e.mine then line = line .. C_DIM .. '  ' .. e.roller .. C_END end
+        if not e.mine and not e.unknown then line = line .. C_DIM .. '  ' .. e.roller .. C_END end
         out[#out + 1] = line
         -- Double-Up help for your own latest roll
         if e == latest_mine and e.total ~= BUST and cfg.show_double_up and t - e.last <= DOUBLE_UP_WINDOW then
@@ -423,7 +431,7 @@ function Rolls:update(setup_mode)
     else
         self:prune()
         for _, e in pairs(self.active) do
-            if e.mine or self.cfg.show_others then list[#list + 1] = e end
+            if e.mine or e.unknown or self.cfg.show_others then list[#list + 1] = e end
         end
         table.sort(list, function(a, b) return a.started < b.started end)
     end
@@ -508,6 +516,15 @@ function Rolls:handleCommand(args)
 end
 
 windower.register_event('action', function(act) pcall(Rolls.onAction, Rolls, act) end)
+-- On load / reload: the game's last buff-timer packet, so rolls already on you show their real time left
+do
+    local last = windower.packets and windower.packets.last_incoming and windower.packets.last_incoming(0x063)
+    if last then
+        local ok, t = pcall(Rolls.decode_buff_times, last)
+        if ok and t then Rolls.buff_ends = t end
+    end
+end
+
 windower.register_event('incoming chunk', function(id, data)
     if id ~= 0x063 then return end
     local ok, t = pcall(Rolls.decode_buff_times, data)
