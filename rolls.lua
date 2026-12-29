@@ -241,6 +241,44 @@ function Rolls:chatLine(e, act)
 end
 
 -- Drop rolls whose effect has worn off you (and anything past its duration)
+-- ---------------------------------------------------------------------------
+-- Real end times: the game's buff-timer packet (0x063, order 9) lists your buffs and when each ends.
+-- Decoded as in Windower's packets library: end = base_offset + raw / 60 (os.time() seconds).
+-- ---------------------------------------------------------------------------
+Rolls.buff_ends = {}      -- buff name -> os.time() it ends
+
+local function u16(d, o) local a, b = d:byte(o + 1, o + 2); return (a or 0) + (b or 0) * 256 end
+local function u32(d, o) local a, b, c, e = d:byte(o + 1, o + 4); return (a or 0) + (b or 0) * 256 + (c or 0) * 65536 + (e or 0) * 16777216 end
+
+function Rolls.decode_buff_times(data, now_os)
+    if #data < 0x48 + 128 or u16(data, 0x04) ~= 9 then return nil end
+    now_os = now_os or os.time()
+    local start_epoch, epoch_diff = 1009810800, 0x100000000 / 60
+    local base = start_epoch + math.floor((now_os - start_epoch) / epoch_diff) * epoch_diff
+    local out = {}
+    for i = 0, 31 do
+        local id = u16(data, 0x08 + i * 2)
+        if id ~= 0 and id ~= 255 then
+            local r = res.buffs[id]
+            local name = r and (r.en or r.english)
+            local raw = u32(data, 0x48 + i * 4)
+            if name and raw > 0 then
+                local ends = base + raw / 60
+                if ends < now_os - 3600 then ends = ends + epoch_diff end   -- crossed the counter's wrap
+                if not out[name] or ends > out[name] then out[name] = ends end
+            end
+        end
+    end
+    return out
+end
+
+-- Seconds left on a roll: from the game when known, else from the duration setting
+function Rolls:left(e, t, dur)
+    local ends = self.buff_ends[e.busted and e.total == BUST and 'Bust' or e.name]
+    if ends then return ends - os.time(), true end
+    return dur - (t - e.started), false
+end
+
 function Rolls:prune()
     local p = windower.ffxi.get_player()
     local held = {}
@@ -253,7 +291,11 @@ function Rolls:prune()
     for name, e in pairs(self.active) do
         local has = held[name] or (e.busted and held['Bust'])
         if has then e.saw_buff = true end
-        if (e.saw_buff and not has) or t - e.started > dur then self.active[name] = nil end
+        local left, known = self:left(e, t, dur)
+        -- gone when the effect leaves you; without a known end time, after the duration setting
+        if (e.saw_buff and not has) or (known and left < -3) or (not known and left < 0 and not has) then
+            self.active[name] = nil
+        end
     end
 end
 
@@ -303,7 +345,7 @@ function Rolls:buildLines(list, t)
         if e.crooked and e.total ~= BUST then tag = tag .. '  ' .. C_GOLD .. 'Crooked' .. C_END end
         local line = C_LABEL .. e.name .. C_END .. '  ' .. col .. num .. C_END .. tag
         if eff ~= '' and eff ~= 'Bust' then line = line .. '  ' .. (e.total == BUST and C_BUST or C_BONUS) .. eff .. C_END end
-        line = line .. '  ' .. C_DIM .. clock(dur - (t - e.started)) .. C_END
+        line = line .. '  ' .. C_DIM .. clock((self:left(e, t, dur))) .. C_END
         if not e.mine then line = line .. C_DIM .. '  ' .. e.roller .. C_END end
         out[#out + 1] = line
         -- Double-Up help for your own latest roll
@@ -466,5 +508,10 @@ function Rolls:handleCommand(args)
 end
 
 windower.register_event('action', function(act) pcall(Rolls.onAction, Rolls, act) end)
+windower.register_event('incoming chunk', function(id, data)
+    if id ~= 0x063 then return end
+    local ok, t = pcall(Rolls.decode_buff_times, data)
+    if ok and t then Rolls.buff_ends = t end
+end)
 windower.register_event('zone change', function() Rolls.active = {}; Rolls.crooked = {} end)
 windower.register_event('logout', function() Rolls.active = {} end)

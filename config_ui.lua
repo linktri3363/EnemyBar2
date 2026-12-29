@@ -334,7 +334,7 @@ local TABS = {
         {t = 'bool', k = 'bolter_announce', label = "Bolter's missed callout", help = "Your Bolter's Roll missed someone in your party: a /p line for each (edit it: //eb rolls bolter msg <text>)."},
         {t = 'bool', k = 'chat', label = 'Rolls in chat', help = 'A chat line per roll / Double-Up: who got it, the number, lucky/unlucky, the bonus (like RollTracker).'},
         {t = 'num', k = 'roll_plus', label = 'Your Phantom Roll +', min = 0, max = 20, step = 1, help = 'Phantom Roll+ from your gear, added to your own rolls (0 shows the listed values).'},
-        {t = 'num', k = 'duration', label = 'Roll lasts (seconds)', min = 60, max = 900, step = 30, help = 'How long a roll lasts on you; it also leaves the panel the moment the effect wears off.'},
+        {t = 'num', k = 'duration', label = 'Roll lasts (seconds)', min = 60, max = 900, step = 30, help = 'Only used until the game reports the real time left (it does for rolls on you). It also leaves the panel when the effect wears off.'},
         {t = 'font', k = 'font', label = 'Font', help = 'Font for the panel.'},
         auto_size(nil, 'Text size. auto (0) matches the Points line.'),
     }},
