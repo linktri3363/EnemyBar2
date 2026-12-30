@@ -1,6 +1,10 @@
+> [!CAUTION]
+> # 🛑 DO NOT CONTACT ME IN GAME ABOUT THIRD-PARTY CONTENT OR ADD-ONS 🛑
+> **This means no tells, no party chat, no linkshell chat. Do not bring it up in game at all.**
+
 # EnemyBar2 (EnemyBar Enhanced)
 
-**Version 2.21.0** · Windower 4 addon for Final Fantasy XI
+**Version 2.26.3** · Windower 4 addon for Final Fantasy XI
 
 HP bars for your target, subtarget, focus target, pet and everything that's attacking your party, with warnings
 for enemy TP moves and spells, debuff timers, a damage meter and more. Every part can be moved, restyled or
@@ -24,6 +28,8 @@ EB2 includes these addons, so unload the old ones to avoid seeing everything twi
 | LimbusHelper | Limbus chest tracker | `//eb lh` |
 | OdyPro's display | Odyssey panel | `//eb ody` |
 | finalAlert | Final alert | `//eb alert` |
+| RollTracker, ohShi's roll display | COR rolls | `//eb rolls` |
+| ohShi's Abyssea, Voidwatch and Vagary messages | Procs | `//eb aby` |
 
 ## Features
 
@@ -571,7 +577,7 @@ Shows while a Phantom Roll is on you, one line per roll:
 
     Chaos Roll  4  Lucky  +25% Attack  4:51
 
-The number is green when lucky, orange when unlucky, gold on 11 and red on a bust (with the bust penalty). Rolls from another COR show their name. For your own latest roll, while you can still Double-Up, it adds the seconds left and the chance a Double-Up busts (or "Lucky - keep it"), plus an optional 1-11 strip with lucky/unlucky marked and your number boxed. A roll leaves the panel the moment its effect wears off you.
+The number is green when lucky, orange when unlucky, gold on 11 and red on a bust (with the bust penalty). Rolls from another COR show their name. For your own latest roll, while you can still Double-Up, it adds the seconds left and the chance a Double-Up busts (or "Lucky - keep it"), plus an optional 1-11 strip with lucky/unlucky marked and your number boxed. The time left comes from the game's own buff timers, so rolls already on you show correctly after a reload or zoning. A roll leaves the panel the moment its effect wears off you.
 
 Settings in `//eb config` → COR rolls, or:
 
@@ -582,7 +588,7 @@ Settings in `//eb config` → COR rolls, or:
 //eb rolls track [on|off]        - The 1-11 strip
 //eb rolls chat [on|off]         - A chat line per roll / Double-Up (who got it, circled number, lucky, Crooked Cards, bonus)
 //eb rolls plus <n>              - Your Phantom Roll+ from gear, added to your own rolls
-//eb rolls duration <seconds>    - How long a roll lasts on you (default 300)
+//eb rolls duration <seconds>    - Fallback length, used only when the game hasn't sent the real time left (default 300)
 //eb rolls bolter [on|off]       - Your Bolter's Roll missed someone in the party: a /p line for each of them
 //eb rolls bolter msg <text>     - That line (%s = their name); //eb rolls bolter reset for the default
 ```
@@ -786,6 +792,8 @@ enemybar2/
 ├── points.lua, points_data.lua - XP/merits/JP/EP, Dynamis, Abyssea, Sortie muffins
 ├── gil.lua                   - Gil display
 ├── scoreboard.lua            - Damage meter
+├── rolls.lua, roll_data.lua  - COR rolls
+├── abyssea.lua               - Abyssea, Voidwatch and Vagary procs
 ├── limbus.lua                - Limbus chest tracker
 ├── odyssey.lua, odyssey_resistances.lua, odyssey_types.lua - Odyssey panel
 ├── config_ui.lua             - Settings window (//eb config)
@@ -798,7 +806,25 @@ enemybar2/
 
 ## Version History
 
-### v2.21 (Current)
+### v2.26 (Current)
+- COR rolls: when your Bolter's Roll misses someone in the party, a `/p` line calls out each of them. Edit it or turn it off with `//eb rolls bolter`.
+- COR rolls use the real time left from the game's buff timers, so rolls lasting past 5 minutes aren't cut short.
+- Rolls already on you are picked up on load, reload and after zoning.
+
+### v2.25
+- Procs panel adds Voidwatch's Blue / Red gauges and Vagary's key to victory. Player chat is ignored.
+- COR rolls: a chat line per roll and Double-Up (`//eb rolls chat`), with Crooked Cards tracked.
+
+### v2.24
+- Added the COR rolls panel (`//eb rolls`) and the Abyssea procs panel (`//eb aby`), each with its own spot and settings tab.
+
+### v2.23
+- Removed the separate current-action text. The Final alert covers it.
+
+### v2.22
+- The Final alert and SP timer can leave their bar and be dragged anywhere in setup mode.
+
+### v2.21
 - Enemy names show claim by default: yellow = unclaimed, red = you, your party or alliance, purple = anyone else. Each has its own color setting.
 - Alliance claims show as yours even when aggro tracking leaves out parties 2 and 3.
 - The target bar is orange on every job. Job profiles no longer change its color.
