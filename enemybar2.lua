@@ -5,7 +5,7 @@ See README.md ("Version History") for what changed in each version
 
 _addon.name = 'enemybar2'
 _addon.author = 'Mmckee, Akaden, Twisted, Linktri, Claude'
-_addon.version = '2.26.3'
+_addon.version = '2.26.4'
 _addon.language = 'English'
 _addon.commands = {'enemybar','eb'}
 
@@ -443,7 +443,14 @@ function EnemyBar:updateAggroBars(show)
         end
     else
         local filter_settings = self:getContextAppropriateFilter()
-        local smart_aggro = ActionTracker:getSmartAggroList(settings.aggro_bar.count, filter_settings, self.party_members)
+        -- Your current target already has the target bar: leave it out of the list (ask for one extra so
+        -- the list still fills)
+        local skip_id
+        if settings.aggro_bar.skip_target ~= false then
+            local t = windower.ffxi.get_mob_by_target('t')
+            skip_id = t and t.id
+        end
+        local smart_aggro = ActionTracker:getSmartAggroList(settings.aggro_bar.count + (skip_id and 1 or 0), filter_settings, self.party_members)
 
         local bar_index = 1
         if show and not self.state.in_cs then
@@ -452,7 +459,7 @@ function EnemyBar:updateAggroBars(show)
                     break
                 end
                 local bar = self.bars.aggro[bar_index]
-                if bar and threat_data.mob_id then
+                if bar and threat_data.mob_id and threat_data.mob_id ~= skip_id then
                     local target = windower.ffxi.get_mob_by_id(threat_data.mob_id)
                     self:updateBarSafe(bar, target, show, threat_data)
                     bar_index = bar_index + 1
@@ -1592,7 +1599,8 @@ local defaults = {
         show=false, show_target=false, show_target_icon=false,
         show_dist=false, show_debuff=false, 
         show_prediction=true, show_kill_timer=false, show_alerts=true, show_level=true, show_job=true, show_sp=true, show_facing=false,
-        count=6, stack_dir='down', stack_padding=27
+        count=6, stack_dir='down', stack_padding=27,
+        skip_target=true                -- leave out the mob you're targeting (it has the target bar)
     },
     tracking = {alliance=true, pets=true, outside=false},
     bar_colors = {                      -- barcolors.lua; names colored by target type

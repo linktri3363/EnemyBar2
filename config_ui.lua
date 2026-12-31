@@ -221,6 +221,7 @@ local TABS = {
     {name = 'Focus target', s = 'focustarget_bar', rows = bar_rows(COUPLE_ROWS)},
     {name = 'Aggro list', s = 'aggro_bar', rows = bar_rows({
         {t = 'num', k = 'count', label = 'How many bars', min = 1, max = 12, step = 1, help = 'Most monsters shown in the aggro list.'},
+        {t = 'bool', k = 'skip_target', label = 'Skip your target', help = "Leave out the mob you're targeting (it's already on the target bar); the list still fills with others."},
         {t = 'choice', k = 'stack_dir', label = 'Stack direction', opts = {'down', 'up'}, help = 'Which way the list grows from the first bar.'},
         {t = 'num', k = 'stack_padding', label = 'Space between bars', min = 10, max = 60, step = 1, help = 'Pixels from one aggro bar to the next.'},
     })},
